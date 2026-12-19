@@ -286,14 +286,21 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    const target = deleteTarget;
+    const prevRequests = requests;
+    const prevSelectedId = selectedId;
+
     setSaving(true);
+    setDeleteTarget(null);
+    setRequests((prev) => prev.filter((x) => x.id !== target.id));
+    if (selectedId === target.id) setSelectedId(null);
+
     try {
-      await api.destroy(deleteTarget.id, deleteTarget.reqCode);
-      setRequests((prev) => prev.filter((x) => x.id !== deleteTarget.id));
-      if (selectedId === deleteTarget.id) setSelectedId(null);
-      showToast(`Đã xóa yêu cầu ${deleteTarget.reqCode}`);
-      setDeleteTarget(null);
+      await api.destroy(target.id, target.reqCode);
+      showToast(`Đã xóa yêu cầu ${target.reqCode}`);
     } catch (err) {
+      setRequests(prevRequests);
+      setSelectedId(prevSelectedId);
       showToast(err instanceof Error ? err.message : 'Không thể xóa', 'error');
     } finally {
       setSaving(false);
@@ -1066,8 +1073,24 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
               <button type="button" onClick={() => setDeleteTarget(null)} style={{ height: 34, padding: '0 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
                 Hủy
               </button>
-              <button type="button" disabled={saving} onClick={handleConfirmDelete} style={{ height: 34, padding: '0 14px', borderRadius: 8, border: 'none', background: '#DC2626', color: '#FFFFFF', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                Xác nhận xóa
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleConfirmDelete}
+                style={{
+                  height: 34,
+                  padding: '0 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#DC2626',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: saving ? 'not-allowed' : 'pointer',
+                  opacity: saving ? 0.65 : 1,
+                }}
+              >
+                {saving ? 'Đang xóa...' : 'Xác nhận xóa'}
               </button>
             </div>
           </div>

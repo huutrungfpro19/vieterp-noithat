@@ -512,7 +512,7 @@ export default function ErpApp() {
       try {
         await apiFetch('/api/v1/hrm/suite', { method: 'POST', body: JSON.stringify(payload) });
         notify('success', successMsg);
-        await loadHrSuite();
+        void loadHrSuite().catch(() => {});
       } catch (err) {
         notify('error', (err as Error).message);
         throw err;
