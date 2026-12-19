@@ -645,7 +645,7 @@ export default function TaskManagerModule({
 
       {/* Inbox Drawer */}
       {inboxOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', justifyContent: 'flex-end' }} onClick={() => setInboxOpen(false)}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', justifyContent: 'flex-end' }} onMouseDown={(e) => { if (e.target === e.currentTarget) setInboxOpen(false); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 440, height: '100%', background: '#fff', display: 'flex', flexDirection: 'column', boxShadow: '-10px 0 30px rgba(15,23,42,0.15)' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 15 }}>Inbox ghi nhận nhanh ({openInboxCount})</b>
@@ -692,7 +692,7 @@ export default function TaskManagerModule({
 
       {/* Butler Modal */}
       {butlerOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onClick={() => setButlerOpen(false)}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setButlerOpen(false); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 520, background: '#fff', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 15, display: 'flex', alignItems: 'center', gap: 6 }}><Bot size={17} color="#454CF2" /> Tự động hóa (Butler)</b>
@@ -716,7 +716,7 @@ export default function TaskManagerModule({
 
       {/* Create Task Modal */}
       {createOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onClick={() => setCreateOpen(false)}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setCreateOpen(false); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 520, background: '#fff', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 15 }}>Tạo công việc mới</b>
@@ -753,7 +753,7 @@ export default function TaskManagerModule({
 
       {/* New Board Modal */}
       {newBoardOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onClick={() => setNewBoardOpen(false)}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setNewBoardOpen(false); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: '#fff', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <b style={{ fontSize: 15 }}>Tạo bảng công việc mới</b>
             <input className="input" placeholder="Tên bảng (vd: Thi công Công trình Q.2)" value={newBoardName} onChange={(e) => setNewBoardName(e.target.value)} />

@@ -790,7 +790,7 @@ export default function HrDecisionsMasterModule({ specData, onSuiteAction }: Pro
       {selectedDecision && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(15,23,42,0.35)', display: 'flex', justifyContent: 'flex-end' }}
-          onClick={() => setSelectedId(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedId(null); }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -943,7 +943,7 @@ export default function HrDecisionsMasterModule({ specData, onSuiteAction }: Pro
       {modalOpen && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-          onClick={() => !saving && setModalOpen(false)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setModalOpen(false); }}
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -1026,7 +1026,7 @@ export default function HrDecisionsMasterModule({ specData, onSuiteAction }: Pro
       {deleteTarget && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-          onClick={() => !saving && setDeleteTarget(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setDeleteTarget(null); }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 400, background: '#FFFFFF', borderRadius: 14, padding: 18 }}>
             <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Xác nhận xóa quyết định</div>

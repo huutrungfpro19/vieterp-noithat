@@ -1151,7 +1151,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
             justifyContent: 'flex-end',
             background: 'rgba(15, 23, 42, 0.35)',
           }}
-          onClick={() => setSelectedLogId(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedLogId(null); }}
         >
           <div
             onClick={(e) => e.stopPropagation()}

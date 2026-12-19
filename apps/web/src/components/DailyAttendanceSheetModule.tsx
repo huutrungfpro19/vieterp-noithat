@@ -983,7 +983,7 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
             justifyContent: 'flex-end',
             background: 'rgba(15, 23, 42, 0.35)',
           }}
-          onClick={() => setEditingRow(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setEditingRow(null); }}
         >
           <form
             onSubmit={handleSaveDrawer}

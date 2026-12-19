@@ -885,7 +885,7 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
             justifyContent: 'flex-end',
             background: 'rgba(15, 23, 42, 0.35)',
           }}
-          onClick={() => setSelectedCell(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedCell(null); }}
         >
           <div
             onClick={(e) => e.stopPropagation()}

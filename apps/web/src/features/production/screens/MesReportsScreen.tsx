@@ -152,7 +152,7 @@ export default function MesReportsScreen({
 
       {/* Modal Email Báo cáo 18:30 */}
       {emailPreviewOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1050, display: 'grid', placeItems: 'center', padding: 16 }} onClick={() => setEmailPreviewOpen(false)}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1050, display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setEmailPreviewOpen(false); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 700, maxHeight: '90vh', background: '#fff', borderRadius: 14, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 15 }}>Xem trước Email Báo cáo 18:30 — Ban Giám đốc &amp; Kế toán</b>

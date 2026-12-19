@@ -202,7 +202,7 @@ export default function CompLeaveSummaryModule({ specData }: Props) {
 
       {/* Ledger Drawer */}
       {selectedEmp && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'flex', justifyContent: 'flex-end', background: 'rgba(15,23,42,0.35)' }} onClick={() => setSelectedEmp(null)}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'flex', justifyContent: 'flex-end', background: 'rgba(15,23,42,0.35)' }} onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedEmp(null); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 460, height: '100%', background: '#FFF', display: 'flex', flexDirection: 'column', boxShadow: '-10px 0 30px rgba(0,0,0,0.15)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between' }}>
               <div>

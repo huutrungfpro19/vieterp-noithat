@@ -850,7 +850,7 @@ export default function LeaveRequestsMasterModule({ specData, onSuiteAction }: P
             justifyContent: 'flex-end',
             background: 'rgba(15, 23, 42, 0.35)',
           }}
-          onClick={() => setSelectedId(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedId(null); }}
         >
           <div
             onClick={(e) => e.stopPropagation()}

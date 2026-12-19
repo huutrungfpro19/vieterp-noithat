@@ -983,7 +983,7 @@ export default function IncomeTypesMasterModule({ specData, onSuiteAction }: Pro
             display: 'flex',
             justifyContent: 'flex-end',
           }}
-          onClick={() => setSelectedId(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedId(null); }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1150,7 +1150,7 @@ export default function IncomeTypesMasterModule({ specData, onSuiteAction }: Pro
             justifyContent: 'center',
             padding: 16,
           }}
-          onClick={() => !saving && setModalOpen(false)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setModalOpen(false); }}
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -1361,7 +1361,7 @@ export default function IncomeTypesMasterModule({ specData, onSuiteAction }: Pro
             justifyContent: 'center',
             padding: 16,
           }}
-          onClick={() => !saving && setDeleteTarget(null)}
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setDeleteTarget(null); }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
