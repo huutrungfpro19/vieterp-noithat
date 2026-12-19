@@ -829,7 +829,7 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
       {/* MODAL THÊM / SỬA CHỨC VỤ */}
       {editModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 14, width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}>
+          <div style={{ background: '#ffffff', borderRadius: 14, width: '100%', maxWidth: 740, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>
                 {editModal.mode === 'create' ? 'Thêm Chức vụ mới' : `Chỉnh sửa: ${editModal.name}`}
@@ -839,8 +839,8 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
               </button>
             </div>
             <form onSubmit={handleSavePosition} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10 }}>
-                <div className="field">
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 2fr)', gap: 10 }}>
+                <div className="field" style={{ minWidth: 0 }}>
                   <label>Mã chức vụ *</label>
                   <input
                     className="input mono"
@@ -850,7 +850,7 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
                     placeholder="VD: SX-CNC-2"
                   />
                 </div>
-                <div className="field">
+                <div className="field" style={{ minWidth: 0 }}>
                   <label>Tên chức vụ chuẩn *</label>
                   <input
                     className="input"
@@ -862,11 +862,12 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                <div className="field">
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr)', gap: 10 }}>
+                <div className="field" style={{ minWidth: 0 }}>
                   <label>Ngạch (Track)</label>
                   <select
                     className="select"
+                    style={{ width: '100%' }}
                     value={editModal.track}
                     onChange={(e) => setEditModal({ ...editModal, track: e.target.value as PositionTrack })}
                   >
@@ -875,10 +876,11 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
                     <option value="T">T — Kỹ thuật/Xưởng</option>
                   </select>
                 </div>
-                <div className="field">
+                <div className="field" style={{ minWidth: 0 }}>
                   <label>Cấp bậc (Level)</label>
                   <select
                     className="select"
+                    style={{ width: '100%' }}
                     value={editModal.level}
                     onChange={(e) => setEditModal({ ...editModal, level: e.target.value as PositionLevel })}
                   >
@@ -889,10 +891,11 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
                     ))}
                   </select>
                 </div>
-                <div className="field">
+                <div className="field" style={{ minWidth: 0 }}>
                   <label>Bộ phận áp dụng</label>
                   <select
                     className="select"
+                    style={{ width: '100%' }}
                     value={editModal.departmentId}
                     onChange={(e) => setEditModal({ ...editModal, departmentId: e.target.value })}
                   >
@@ -905,7 +908,7 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr)', gap: 10 }}>
                 <div className="field">
                   <label>Lương Min (Tr)</label>
                   <input
