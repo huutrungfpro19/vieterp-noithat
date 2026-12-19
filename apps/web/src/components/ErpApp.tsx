@@ -365,6 +365,10 @@ export default function ErpApp() {
           '06': activeGroup === '06',
         });
       }
+      const cachedHrSuite = sessionStorage.getItem('vieterp_hr_suite_cache_v1');
+      if (cachedHrSuite) {
+        setHrSuite(JSON.parse(cachedHrSuite) as HrSpecData);
+      }
     } catch {
       // ignore storage errors
     } finally {
@@ -505,6 +509,11 @@ export default function ErpApp() {
   const loadHrSuite = useCallback(async () => {
     const data = await apiFetch<HrSpecData>('/api/v1/hrm/suite');
     setHrSuite(data);
+    try {
+      sessionStorage.setItem('vieterp_hr_suite_cache_v1', JSON.stringify(data));
+    } catch {
+      // ignore quota/storage errors
+    }
   }, [apiFetch]);
 
   const handleSuiteAction = useCallback(

@@ -145,7 +145,7 @@ export class RecruitmentRequestApiService {
     this.specData = opts?.specData;
   }
 
-  async list(): Promise<RecruitmentRequestRecord[]> {
+  listSync(): RecruitmentRequestRecord[] {
     if (USE_MOCK_DATA || !this.specData) {
       return [...MOCK_RECRUITMENT_REQUESTS];
     }
@@ -184,6 +184,10 @@ export class RecruitmentRequestApiService {
         status: mapStatusFromDb(String(r.status || 'PENDING')),
       };
     });
+  }
+
+  async list(): Promise<RecruitmentRequestRecord[]> {
+    return this.listSync();
   }
 
   private resolveDeptId(deptName?: string): string | undefined {

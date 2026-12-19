@@ -29,7 +29,6 @@ import {
   REC_REASON_META,
   REC_PRIORITY_META,
   REC_STATUS_META,
-  MOCK_RECRUITMENT_REQUESTS,
 } from '@/lib/recruitmentRequestApiService';
 
 interface Props {
@@ -62,15 +61,9 @@ export default function RecruitmentRequestsMasterModule({
     [specData, onSuiteAction],
   );
 
-  const [requests, setRequests] = useState<RecruitmentRequestRecord[]>(() => [...MOCK_RECRUITMENT_REQUESTS]);
+  const [requests, setRequests] = useState<RecruitmentRequestRecord[]>(() => api.listSync());
   useEffect(() => {
-    let mounted = true;
-    api.list().then((rows) => {
-      if (mounted) setRequests(rows);
-    });
-    return () => {
-      mounted = false;
-    };
+    setRequests(api.listSync());
   }, [api]);
 
   const [viewMode, setViewMode] = useState<ViewMode>('table');
