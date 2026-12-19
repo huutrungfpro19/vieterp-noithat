@@ -568,7 +568,7 @@ body {
 
 /* Module Workspace */
 .erp-content {
-  padding: 20px 24px;
+  padding: 16px 24px;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -576,10 +576,9 @@ body {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-gutter: stable;
 }
 
 .kpi-grid {
@@ -739,8 +738,44 @@ body {
 .erp-content div:has(> table) {
   width: 100%;
   overflow: auto;
-  max-height: calc(100vh - 350px);
   -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 901px) {
+  .erp-content:has(> div .panel:has(table)),
+  .erp-content:has(> div > div:not([style*="position: fixed"]):has(> div > table)) {
+    overflow: hidden;
+  }
+
+  .erp-content > div:has(> .panel:has(table)),
+  .erp-content > div:has(> div:not([style*="position: fixed"]) > div > table) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .erp-content > div > div:not([style*="position: fixed"]):has(> .table-wrap),
+  .erp-content > div > div:not([style*="position: fixed"]):has(> div > table) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .erp-content > div > div:not([style*="position: fixed"]):not(:has(table)) {
+    flex-shrink: 0;
+  }
+
+  .erp-content > div > div:not([style*="position: fixed"]) > .table-wrap,
+  .erp-content > div > div:not([style*="position: fixed"]) > div:has(> table) {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
 }
 
 .erp-table {
