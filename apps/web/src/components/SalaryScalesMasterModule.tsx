@@ -162,7 +162,10 @@ export default function SalaryScalesMasterModule({ specData, onSuiteAction }: Pr
     };
   }, [scaleMap, scales, simScaleId, simStepIdx, simWorkDays, simOt150, simOt200, simKpiAchieved, inflationFactor]);
 
+  const [posPickerOpen, setPosPickerOpen] = useState(false);
+
   const openCreateModal = () => {
+    setPosPickerOpen(false);
     setEditModal({
       mode: 'create',
       code: '',
@@ -179,6 +182,7 @@ export default function SalaryScalesMasterModule({ specData, onSuiteAction }: Pr
   };
 
   const openEditModal = (sc: SalaryScaleRecord) => {
+    setPosPickerOpen(false);
     setEditModal({
       mode: 'edit',
       scaleId: sc.id,
@@ -1040,12 +1044,88 @@ export default function SalaryScalesMasterModule({ specData, onSuiteAction }: Pr
               </div>
 
               <div className="field">
-                <label>Chức vụ áp dụng (cách nhau bởi dấu phẩy)</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <label style={{ margin: 0 }}>Chức vụ áp dụng (Danh mục chức vụ)</label>
+                  <button
+                    type="button"
+                    onClick={() => setPosPickerOpen((v) => !v)}
+                    style={{
+                      height: 24,
+                      padding: '0 9px',
+                      borderRadius: 6,
+                      border: '1px solid #BFDBFE',
+                      background: posPickerOpen ? '#2563EB' : '#EFF6FF',
+                      color: posPickerOpen ? '#FFFFFF' : '#1D4ED8',
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {posPickerOpen ? 'Đóng danh sách' : `+ Chọn từ danh mục chức vụ (${specData.positions.length})`}
+                  </button>
+                </div>
+                {posPickerOpen && (
+                  <div
+                    style={{
+                      marginBottom: 8,
+                      maxHeight: 190,
+                      overflowY: 'auto',
+                      borderRadius: 10,
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      boxShadow: '0 8px 20px rgba(15,23,42,0.1)',
+                    }}
+                  >
+                    {specData.positions
+                      .filter((p) => p.status !== 'inactive')
+                      .map((p) => {
+                        const selectedList = editModal.positionsText
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const isSelected = selectedList.includes(p.position_name);
+                        return (
+                          <button
+                            key={p.position_id}
+                            type="button"
+                            onClick={() => {
+                              const nextList = isSelected
+                                ? selectedList.filter((name) => name !== p.position_name)
+                                : [...selectedList, p.position_name];
+                              setEditModal({ ...editModal, positionsText: nextList.join(', ') });
+                            }}
+                            style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              padding: '7px 11px',
+                              border: 'none',
+                              borderBottom: '1px solid #F1F5F9',
+                              background: isSelected ? '#EFF6FF' : '#FFFFFF',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
+                              fontSize: 12.5,
+                            }}
+                          >
+                            <span style={{ fontWeight: 600, color: isSelected ? '#1D4ED8' : '#0F172A' }}>
+                              {isSelected ? '✓ ' : '+ '}
+                              {p.position_name}
+                            </span>
+                            <span className="mono" style={{ fontSize: 11, color: '#64748B' }}>
+                              {p.code || p.position_id} {p.track ? `• ${p.track}` : ''}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
                 <input
                   className="input"
                   value={editModal.positionsText}
                   onChange={(e) => setEditModal({ ...editModal, positionsText: e.target.value })}
-                  placeholder="VD: Kiến trúc sư 3D / BOQ, KTV Shopdrawing"
+                  placeholder="Chọn từ danh mục chức vụ phía trên hoặc nhập cách nhau bởi dấu phẩy..."
                 />
               </div>
 

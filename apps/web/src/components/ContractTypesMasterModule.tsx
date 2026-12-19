@@ -420,10 +420,10 @@ export default function ContractTypesMasterModule({ specData, onSuiteAction }: P
         </div>
       </div>
 
-      {/* C. CHẾ ĐỘ LOẠI HỢP ĐỒNG (CARD GRID VIEW) */}
+      {/* C. CHẾ ĐỘ LOẠI HỢP ĐỒNG (DẠNG DANH SÁCH) */}
       {viewMode === 'grid' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="panel">
+          <div className="panel-header">
             <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               Hiển thị <strong>{filteredTypes.length}</strong> loại hợp đồng chuẩn
             </span>
@@ -431,47 +431,42 @@ export default function ContractTypesMasterModule({ specData, onSuiteAction }: P
               <Copy size={13} /> Copy JSON (NocoBase)
             </button>
           </div>
-
-          <div className="grid-3" style={{ gap: 16 }}>
-            {filteredTypes.map((ct) => {
-              const gm = CONTRACT_GROUP_META[ct.group];
-              return (
-                <div
-                  key={ct.id}
-                  onClick={() => {
-                    setSelectedId(ct.id);
-                    setDrawerOpen(true);
-                  }}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: 12,
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    boxShadow: 'var(--shadow-sm)',
-                  }}
-                >
-                  {/* Top Group Color Bar */}
-                  <div style={{ height: 5, background: gm.color }} />
-
-                  <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                        <span
-                          className="mono"
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: 6,
-                            background: '#f1f5f9',
-                            color: '#0f172a',
-                          }}
-                        >
-                          {ct.code}
-                        </span>
+          <div className="table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Tên loại hợp đồng</th>
+                  <th>Nhóm</th>
+                  <th>Thời hạn</th>
+                  <th>Mức lương</th>
+                  <th>BHXH</th>
+                  <th>Đang hiệu lực</th>
+                  <th style={{ textAlign: 'right' }}>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredTypes.map((ct) => {
+                  const gm = CONTRACT_GROUP_META[ct.group];
+                  return (
+                    <tr
+                      key={ct.id}
+                      onClick={() => {
+                        setSelectedId(ct.id);
+                        setDrawerOpen(true);
+                      }}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <td className="mono" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        {ct.code}
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{ct.name}</div>
+                        {ct.note && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{ct.note}</div>
+                        )}
+                      </td>
+                      <td>
                         <span
                           style={{
                             fontSize: 11,
@@ -480,72 +475,47 @@ export default function ContractTypesMasterModule({ specData, onSuiteAction }: P
                             borderRadius: 999,
                             background: gm.bg,
                             color: gm.badgeText,
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {gm.shortLabel}
                         </span>
-                      </div>
-                      <div style={{ fontWeight: 700, fontSize: 15, color: '#0f172a' }}>{ct.name}</div>
-                    </div>
-
-                    {/* Box 3 cột thông số nhanh */}
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(3, 1fr)',
-                        gap: 8,
-                        padding: '10px',
-                        borderRadius: 9,
-                        background: '#f8fafc',
-                        border: '1px solid #f1f5f9',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Thời hạn</div>
-                        <div style={{ fontWeight: 700, fontSize: 12, marginTop: 2 }}>{ct.duration}</div>
-                      </div>
-                      <div style={{ borderLeft: '1px solid #e2e8f0', borderRight: '1px solid #e2e8f0' }}>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Mức lương</div>
-                        <div className="mono" style={{ fontWeight: 700, fontSize: 12.5, color: '#4f46e5', marginTop: 2 }}>
-                          {ct.salaryPct}%
-                        </div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>BHXH</div>
-                        <div style={{ fontWeight: 700, fontSize: 12, color: ct.hasBhxh ? '#059669' : '#64748b', marginTop: 2 }}>
-                          {ct.hasBhxh ? 'Có đóng' : 'Không'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      {ct.note}
-                    </div>
-                  </div>
-
-                  {/* Card Footer */}
-                  <div
-                    style={{
-                      padding: '9px 16px',
-                      background: '#f8fafc',
-                      borderTop: '1px solid var(--border-color)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontSize: 12,
-                    }}
-                  >
-                    <span style={{ color: 'var(--text-secondary)' }}>
-                      Đang hiệu lực: <strong>{ct.activeCount}</strong> hồ sơ
-                    </span>
-                    <span style={{ color: '#4f46e5', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                      Quy tắc &amp; Hồ sơ <ArrowRight size={12} />
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                      </td>
+                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{ct.duration}</td>
+                      <td className="mono" style={{ fontWeight: 700, color: '#4f46e5', whiteSpace: 'nowrap' }}>
+                        {ct.salaryPct}%
+                      </td>
+                      <td style={{ fontWeight: 600, color: ct.hasBhxh ? '#059669' : '#64748b', whiteSpace: 'nowrap' }}>
+                        {ct.hasBhxh ? 'Có đóng' : 'Không'}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <strong>{ct.activeCount}</strong> hồ sơ
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedId(ct.id);
+                            setDrawerOpen(true);
+                          }}
+                        >
+                          Chi tiết <ArrowRight size={12} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredTypes.length === 0 && (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                      Không có loại hợp đồng nào khớp bộ lọc.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
