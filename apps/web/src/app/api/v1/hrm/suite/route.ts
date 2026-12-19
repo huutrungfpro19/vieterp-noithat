@@ -430,9 +430,18 @@ export async function POST(req: NextRequest) {
   if (action === 'DELETE_REC_REQUEST') {
     const reqId = String(body.reqId || '');
     if (!reqId) return NextResponse.json({ error: 'Thiếu reqId.' }, { status: 400 });
-    await sbFetch(`rec_requests?req_id=eq.${encodeURIComponent(reqId)}`, { method: 'DELETE' });
-    await sbAudit(actor.name, 'REC_REQUEST_DELETE', 'REC_REQUEST', reqId, `Xóa yêu cầu tuyển dụng ${reqId}`);
-    return NextResponse.json({ ok: true });
+    try {
+      await sbFetch(`rec_job_posts?req_id=eq.${encodeURIComponent(reqId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ req_id: null }),
+      });
+      await sbFetch(`rec_requests?req_id=eq.${encodeURIComponent(reqId)}`, { method: 'DELETE' });
+      await sbAudit(actor.name, 'REC_REQUEST_DELETE', 'REC_REQUEST', reqId, `Xóa yêu cầu tuyển dụng ${reqId}`);
+      return NextResponse.json({ ok: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể xóa yêu cầu tuyển dụng.';
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
   }
 
   // 01_TUYEN_DUNG: Tiếp nhận CV (rec_candidates)

@@ -515,6 +515,7 @@ export default function ErpApp() {
         await loadHrSuite();
       } catch (err) {
         notify('error', (err as Error).message);
+        throw err;
       }
     },
     [apiFetch, loadHrSuite],

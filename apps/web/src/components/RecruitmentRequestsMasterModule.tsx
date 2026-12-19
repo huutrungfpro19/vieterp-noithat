@@ -49,7 +49,7 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
   useEffect(() => {
     let mounted = true;
     api.list().then((rows) => {
-      if (mounted && rows.length > 0) setRequests(rows);
+      if (mounted) setRequests(rows);
     });
     return () => {
       mounted = false;

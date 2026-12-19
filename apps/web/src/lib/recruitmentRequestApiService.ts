@@ -144,11 +144,11 @@ export class RecruitmentRequestApiService {
   }
 
   async list(): Promise<RecruitmentRequestRecord[]> {
-    if (USE_MOCK_DATA) {
+    if (USE_MOCK_DATA || !this.specData) {
       return [...MOCK_RECRUITMENT_REQUESTS];
     }
-    const rows = (this.specData?.recRequests || []) as Array<Record<string, unknown>>;
-    if (rows.length === 0) return [...MOCK_RECRUITMENT_REQUESTS];
+    const rows = (this.specData.recRequests || []) as Array<Record<string, unknown>>;
+    if (rows.length === 0) return [];
 
     const depts = this.specData?.departments || [];
     const positions = this.specData?.positions || [];
