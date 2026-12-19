@@ -143,14 +143,35 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
     return `${min} – ${max} Tr`;
   };
 
+  const getAutoPositionCode = (deptId: string) => {
+    const deptObj = specData.departments.find((d) => d.dept_id === deptId);
+    const prefix = (
+      deptObj?.code ||
+      deptObj?.dept_id?.replace(/^DEPT_/, '').replace(/_/g, '-') ||
+      'VT'
+    )
+      .trim()
+      .toUpperCase();
+    const usedCodes = new Set(positions.map((p) => p.code.toUpperCase()));
+    const deptCount = positions.filter((p) => !deptId || p.department_id === deptId).length;
+    let seq = deptCount + 1;
+    let candidate = `${prefix}-${String(seq).padStart(2, '0')}`;
+    while (usedCodes.has(candidate)) {
+      seq += 1;
+      candidate = `${prefix}-${String(seq).padStart(2, '0')}`;
+    }
+    return candidate;
+  };
+
   const openCreateModal = (prefill?: Partial<PositionComputed>) => {
+    const defaultDeptId = prefill?.department_id ?? specData.departments[0]?.dept_id ?? 'DEPT_TK';
     setEditModal({
       mode: 'create',
-      code: prefill?.code ? `${prefill.code}-COPY` : '',
+      code: getAutoPositionCode(defaultDeptId),
       name: prefill?.name ? `${prefill.name} (Bản sao)` : '',
       track: prefill?.track ?? 'P',
       level: prefill?.level ?? 'L4',
-      departmentId: prefill?.department_id ?? specData.departments[0]?.dept_id ?? 'DEPT_TK',
+      departmentId: defaultDeptId,
       salMin: prefill?.salMin ?? 12,
       salMax: prefill?.salMax ?? 20,
       payType: prefill?.payType ?? 'Lương tháng + KPI',
@@ -897,7 +918,14 @@ export default function PositionsMasterModule({ specData, onSuiteAction }: Props
                     className="select"
                     style={{ width: '100%' }}
                     value={editModal.departmentId}
-                    onChange={(e) => setEditModal({ ...editModal, departmentId: e.target.value })}
+                    onChange={(e) => {
+                      const nextDeptId = e.target.value;
+                      setEditModal({
+                        ...editModal,
+                        departmentId: nextDeptId,
+                        code: editModal.mode === 'create' ? getAutoPositionCode(nextDeptId) : editModal.code,
+                      });
+                    }}
                   >
                     {specData.departments.map((d) => (
                       <option key={d.dept_id} value={d.dept_id}>
