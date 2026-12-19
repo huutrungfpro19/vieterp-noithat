@@ -327,6 +327,8 @@ export async function POST(req: NextRequest) {
         dept_name: String(body.deptName || 'Phòng Thiết Kế'),
         position_id: String(body.positionId || 'POS_KTS'),
         position_title: String(body.position || 'Vị trí mới'),
+        qual_id: String(body.qualId || ''),
+        qual_name: String(body.qualification || body.qualName || ''),
         requester: String(body.requester || actor.name || 'Trưởng bộ phận'),
         reason: String(body.reason || 'new_headcount'),
         quantity: Math.max(1, Number(body.quantity ?? 1)),
@@ -352,6 +354,8 @@ export async function POST(req: NextRequest) {
     if (body.reqCode !== undefined) patch.req_code = String(body.reqCode).toUpperCase();
     if (body.positionId !== undefined) patch.position_id = String(body.positionId);
     if (body.position !== undefined) patch.position_title = String(body.position);
+    if (body.qualId !== undefined) patch.qual_id = String(body.qualId);
+    if (body.qualification !== undefined) patch.qual_name = String(body.qualification);
     if (body.deptId !== undefined) patch.dept_id = String(body.deptId);
     if (body.deptName !== undefined) patch.dept_name = String(body.deptName);
     if (body.requester !== undefined) patch.requester = String(body.requester);

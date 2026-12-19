@@ -11,6 +11,8 @@ export interface RecruitmentRequestRecord {
   id: string;
   reqCode: string;
   position: string;
+  qualId?: string;
+  qualification?: string;
   dept: string;
   requester: string;
   reason: RecruitmentReason;
@@ -152,16 +154,21 @@ export class RecruitmentRequestApiService {
 
     const depts = this.specData?.departments || [];
     const positions = this.specData?.positions || [];
+    const quals = this.specData?.qualifications || [];
 
     return rows.map((r) => {
       const deptId = String(r.dept_id || '');
       const posId = String(r.position_id || '');
+      const qualId = String(r.qual_id || '');
       const deptObj = depts.find((d) => d.dept_id === deptId);
       const posObj = positions.find((p) => p.position_id === posId);
+      const qualObj = quals.find((q) => q.qual_id === qualId);
       return {
         id: String(r.req_id || ''),
         reqCode: String(r.req_code || r.req_id || ''),
         position: String(r.position_title || posObj?.position_name || posId),
+        qualId,
+        qualification: String(r.qual_name || qualObj?.name || ''),
         dept: String(r.dept_name || deptObj?.dept_name || deptId),
         requester: String(r.requester || 'Trưởng bộ phận'),
         reason: (String(r.reason || 'new_headcount') as RecruitmentReason),

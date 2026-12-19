@@ -87,6 +87,7 @@ export default function RecruitmentRequestsMasterModule({
   const [editingReq, setEditingReq] = useState<RecruitmentRequestRecord | null>(null);
   const [fReqCode, setFReqCode] = useState('');
   const [fPosition, setFPosition] = useState('');
+  const [fQualId, setFQualId] = useState('');
   const [fDept, setFDept] = useState('Xưởng Sản Xuất');
   const [fRequester, setFRequester] = useState('');
   const [fReason, setFReason] = useState<RecruitmentReason>('new_headcount');
@@ -221,9 +222,10 @@ export default function RecruitmentRequestsMasterModule({
       seen.add(key);
       if (c.dept_id && selectedDeptId && c.dept_id !== selectedDeptId) return false;
       if (c.position_id && selectedPositionId && c.position_id !== selectedPositionId) return false;
+      if (c.qual_id && fQualId && c.qual_id !== fQualId) return false;
       return true;
     });
-  }, [specData?.recruitmentConditions, extraConditions, selectedDeptId, selectedPositionId]);
+  }, [specData?.recruitmentConditions, extraConditions, selectedDeptId, selectedPositionId, fQualId]);
 
   const employeeOptions = useMemo(() => {
     return (specData?.employees || [])
@@ -303,6 +305,7 @@ export default function RecruitmentRequestsMasterModule({
     const defaultPositions = getPositionsForDept(defaultDept);
     setFDept(defaultDept);
     setFPosition(defaultPositions[0]?.position_name || '');
+    setFQualId('');
     setFRequester(currentEmp?.fullName || currentUserName || '');
     setRequesterOpen(false);
     setShowNewPosForm(false);
@@ -326,6 +329,7 @@ export default function RecruitmentRequestsMasterModule({
     setEditingReq(r);
     setFReqCode(r.reqCode);
     setFPosition(r.position);
+    setFQualId(r.qualId || '');
     setFDept(r.dept);
     setFRequester(r.requester);
     setRequesterOpen(false);
@@ -520,9 +524,12 @@ export default function RecruitmentRequestsMasterModule({
 
     setSaving(true);
     try {
+      const qualObj = (specData?.qualifications || []).find((qItem) => qItem.qual_id === fQualId);
       const payload: Omit<RecruitmentRequestRecord, 'id'> = {
         reqCode,
         position: fPosition.trim(),
+        qualId: fQualId,
+        qualification: qualObj?.name || '',
         dept: fDept,
         requester: fRequester.trim() || 'Trưởng bộ phận',
         reason: fReason,
@@ -1223,6 +1230,12 @@ export default function RecruitmentRequestsMasterModule({
                   <div style={{ fontSize: 11, color: '#64748B' }}>Kênh đăng tuyển</div>
                   <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 3 }}>{selectedReq.channels}</div>
                 </div>
+                {selectedReq.qualification && (
+                  <div style={{ gridColumn: '1 / -1', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 9, padding: 10 }}>
+                    <div style={{ fontSize: 11, color: '#64748B' }}>Chuyên môn yêu cầu</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 3 }}>{selectedReq.qualification}</div>
+                  </div>
+                )}
               </div>
 
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: 12 }}>
@@ -1421,6 +1434,17 @@ export default function RecruitmentRequestsMasterModule({
                   </div>
                 )}
               </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Chuyên môn (Danh mục chuyên môn)</label>
+                <select value={fQualId} onChange={(e) => setFQualId(e.target.value)} className="input">
+                  <option value="">-- Không yêu cầu cụ thể / Chọn chuyên môn --</option>
+                  {(specData?.qualifications || []).map((qItem) => (
+                    <option key={qItem.qual_id} value={qItem.qual_id}>
+                      {qItem.code ? `[${qItem.code}] ` : ''}{qItem.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div style={{ position: 'relative' }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Người đề xuất</label>
                 <div style={{ position: 'relative' }}>
@@ -1566,7 +1590,7 @@ export default function RecruitmentRequestsMasterModule({
                       if (next) {
                         setNewCondDeptId(selectedDeptId);
                         setNewCondPositionId(selectedPositionId);
-                        setNewCondQualId('');
+                        setNewCondQualId(fQualId);
                       }
                     }}
                     style={{
