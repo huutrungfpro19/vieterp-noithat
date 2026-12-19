@@ -1579,6 +1579,8 @@ export default function ErpApp() {
                 specData={hrSuite}
                 onSuiteAction={handleSuiteAction}
                 onNavigateSub={selectHrSub}
+                currentUserId={sessionUser.employeeId}
+                currentUserName={sessionUser.fullName}
               />
             )}
 

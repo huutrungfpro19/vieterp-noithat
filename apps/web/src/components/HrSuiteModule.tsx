@@ -629,6 +629,8 @@ interface Props {
   specData: HrSpecData;
   onSuiteAction: (payload: Record<string, unknown>, successMsg: string) => Promise<void>;
   onNavigateSub?: (sub: HrSubKey) => void;
+  currentUserId?: string;
+  currentUserName?: string;
 }
 
 type ModalKey =
@@ -644,7 +646,7 @@ type ModalKey =
   | 'pay_adj'
   | 'vpp_tx';
 
-export default function HrSuiteModule({ activeSub, specData, onSuiteAction, onNavigateSub }: Props) {
+export default function HrSuiteModule({ activeSub, specData, onSuiteAction, onNavigateSub, currentUserId, currentUserName }: Props) {
   const [modal, setModal] = useState<ModalKey>(null);
 
   const empName = (id: string) => specData.employees.find((e) => e.emp_id === id)?.full_name ?? id;
@@ -993,7 +995,12 @@ export default function HrSuiteModule({ activeSub, specData, onSuiteAction, onNa
 
       {/* 1.1 YEU CAU TUYEN DUNG */}
       {activeSub === '01_yeu_cau' && (
-        <RecruitmentRequestsMasterModule specData={specData} onSuiteAction={onSuiteAction} />
+        <RecruitmentRequestsMasterModule
+          specData={specData}
+          onSuiteAction={onSuiteAction}
+          currentUserId={currentUserId}
+          currentUserName={currentUserName}
+        />
       )}
 
       {/* 1.2 KE HOACH TUYEN DUNG */}

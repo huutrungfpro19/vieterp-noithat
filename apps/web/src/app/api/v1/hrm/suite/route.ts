@@ -351,6 +351,7 @@ export async function POST(req: NextRequest) {
     const patch: Record<string, unknown> = {};
     if (body.reqCode !== undefined) patch.req_code = String(body.reqCode).toUpperCase();
     if (body.position !== undefined) patch.position_title = String(body.position);
+    if (body.deptId !== undefined) patch.dept_id = String(body.deptId);
     if (body.deptName !== undefined) patch.dept_name = String(body.deptName);
     if (body.requester !== undefined) patch.requester = String(body.requester);
     if (body.reason !== undefined) patch.reason = String(body.reason);

@@ -179,15 +179,26 @@ export class RecruitmentRequestApiService {
     });
   }
 
+  private resolveDeptId(deptName?: string): string | undefined {
+    if (!deptName) return undefined;
+    const found = this.specData?.departments?.find((d) => d.dept_name === deptName);
+    return found?.dept_id;
+  }
+
   async create(payload: Omit<RecruitmentRequestRecord, 'id'>) {
     if (USE_MOCK_DATA || !this.suiteAction) return;
-    await this.suiteAction({ action: 'CREATE_REC_REQUEST', ...payload, deptName: payload.dept }, `Đã tạo yêu cầu ${payload.reqCode}`);
+    const deptId = this.resolveDeptId(payload.dept);
+    await this.suiteAction(
+      { action: 'CREATE_REC_REQUEST', ...payload, deptId, deptName: payload.dept },
+      `Đã tạo yêu cầu ${payload.reqCode}`,
+    );
   }
 
   async update(id: string, payload: Partial<RecruitmentRequestRecord>) {
     if (USE_MOCK_DATA || !this.suiteAction) return;
+    const deptId = this.resolveDeptId(payload.dept);
     await this.suiteAction(
-      { action: 'UPDATE_REC_REQUEST', reqId: id, ...payload, deptName: payload.dept },
+      { action: 'UPDATE_REC_REQUEST', reqId: id, ...payload, deptId, deptName: payload.dept },
       `Đã cập nhật yêu cầu ${payload.reqCode || id}`,
     );
   }

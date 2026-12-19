@@ -35,11 +35,28 @@ import {
 interface Props {
   specData: HrSpecData;
   onSuiteAction: SuiteActionFn;
+  currentUserId?: string;
+  currentUserName?: string;
 }
 
 type ViewMode = 'table' | 'progress';
 
-export default function RecruitmentRequestsMasterModule({ specData, onSuiteAction }: Props) {
+function normalizeViText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+export default function RecruitmentRequestsMasterModule({
+  specData,
+  onSuiteAction,
+  currentUserId,
+  currentUserName,
+}: Props) {
   const api = useMemo(
     () => new RecruitmentRequestApiService({ specData, suiteAction: onSuiteAction }),
     [specData, onSuiteAction],
@@ -80,6 +97,7 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
   const [fDeadline, setFDeadline] = useState('2027-01-15');
   const [fChannels, setFChannels] = useState('TopCV, Facebook Nhóm thợ');
   const [fConditions, setFConditions] = useState('');
+  const [requesterOpen, setRequesterOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<RecruitmentRequestRecord | null>(null);
@@ -91,19 +109,70 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
     setTimeout(() => setToast(null), 2800);
   };
 
+  const deptMapById = useMemo(() => {
+    const map = new Map<string, string>();
+    (specData?.departments || []).forEach((d) => {
+      if (d.dept_id && d.dept_name) map.set(d.dept_id, d.dept_name);
+    });
+    return map;
+  }, [specData?.departments]);
+
   const deptOptions = useMemo(() => {
-    const set = new Set<string>([
-      'Xưởng Sản Xuất',
-      'Thi công Công trình',
-      'Kinh doanh & Sales Admin',
-      'Kế toán - Hành chính',
-      'Phòng Thiết Kế',
-    ]);
+    const set = new Set<string>();
+    const catalogDepts = (specData?.departments || []).filter((d) => d.status !== 'INACTIVE');
+    catalogDepts.forEach((d) => {
+      if (d.dept_name) set.add(d.dept_name);
+    });
+    if (set.size === 0) {
+      [
+        'Xưởng Sản Xuất',
+        'Thi công Công trình',
+        'Kinh doanh & Sales Admin',
+        'Kế toán - Hành chính',
+        'Phòng Thiết Kế',
+      ].forEach((d) => set.add(d));
+    }
     requests.forEach((r) => {
       if (r.dept) set.add(r.dept);
     });
     return Array.from(set);
-  }, [requests]);
+  }, [specData?.departments, requests]);
+
+  const employeeOptions = useMemo(() => {
+    return (specData?.employees || [])
+      .filter((e) => e.full_name)
+      .map((e) => ({
+        empId: e.emp_id,
+        fullName: e.full_name,
+        deptName: deptMapById.get(e.dept_id) || e.dept_id || '',
+      }));
+  }, [specData?.employees, deptMapById]);
+
+  const currentEmp = useMemo(() => {
+    if (currentUserId) {
+      const byId = employeeOptions.find((e) => e.empId === currentUserId);
+      if (byId) return byId;
+    }
+    if (currentUserName) {
+      const norm = normalizeViText(currentUserName);
+      const byName = employeeOptions.find((e) => normalizeViText(e.fullName) === norm);
+      if (byName) return byName;
+    }
+    return null;
+  }, [employeeOptions, currentUserId, currentUserName]);
+
+  const filteredEmployees = useMemo(() => {
+    const q = normalizeViText(fRequester);
+    if (!q) return employeeOptions.slice(0, 12);
+    return employeeOptions
+      .filter(
+        (e) =>
+          normalizeViText(e.fullName).includes(q) ||
+          normalizeViText(e.empId).includes(q) ||
+          normalizeViText(e.deptName).includes(q),
+      )
+      .slice(0, 12);
+  }, [employeeOptions, fRequester]);
 
   const filteredRequests = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -141,8 +210,13 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
     setEditingReq(null);
     setFReqCode(`YCTD-2026/${String(requests.length + 1).padStart(2, '0')}`);
     setFPosition('');
-    setFDept('Xưởng Sản Xuất');
-    setFRequester('Lê Hoàng Nam');
+    const defaultDept =
+      currentEmp?.deptName && deptOptions.includes(currentEmp.deptName)
+        ? currentEmp.deptName
+        : deptOptions[0] || '';
+    setFDept(defaultDept);
+    setFRequester(currentEmp?.fullName || currentUserName || '');
+    setRequesterOpen(false);
     setFReason('new_headcount');
     setFQuantity(1);
     setFFilledCount(0);
@@ -160,6 +234,7 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
     setFPosition(r.position);
     setFDept(r.dept);
     setFRequester(r.requester);
+    setRequesterOpen(false);
     setFReason(r.reason);
     setFQuantity(r.quantity);
     setFFilledCount(r.filledCount);
@@ -1000,9 +1075,103 @@ export default function RecruitmentRequestsMasterModule({ specData, onSuiteActio
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Vị trí cần tuyển *</label>
                 <input type="text" value={fPosition} onChange={(e) => setFPosition(e.target.value)} className="input" required />
               </div>
-              <div>
+              <div style={{ position: 'relative' }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Người đề xuất</label>
-                <input type="text" value={fRequester} onChange={(e) => setFRequester(e.target.value)} className="input" />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type="text"
+                    value={fRequester}
+                    placeholder="Gõ tên hoặc mã NV để tìm..."
+                    onFocus={() => setRequesterOpen(true)}
+                    onBlur={() => setTimeout(() => setRequesterOpen(false), 120)}
+                    onChange={(e) => {
+                      setFRequester(e.target.value);
+                      setRequesterOpen(true);
+                    }}
+                    className="input"
+                    style={{ paddingRight: fRequester ? 28 : undefined }}
+                  />
+                  {fRequester && (
+                    <button
+                      type="button"
+                      title="Xóa để tìm nhân viên khác"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setFRequester('');
+                        setRequesterOpen(true);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        right: 6,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: '#94A3B8',
+                        display: 'inline-flex',
+                        padding: 2,
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                {requesterOpen && employeeOptions.length > 0 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      right: 0,
+                      marginTop: 4,
+                      maxHeight: 210,
+                      overflowY: 'auto',
+                      background: '#FFFFFF',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: 10,
+                      boxShadow: '0 10px 25px rgba(15,23,42,0.12)',
+                      zIndex: 40,
+                    }}
+                  >
+                    {filteredEmployees.length === 0 ? (
+                      <div style={{ padding: '8px 10px', fontSize: 12, color: '#64748B' }}>
+                        Không tìm thấy nhân viên khớp (vẫn có thể giữ tên tự nhập)
+                      </div>
+                    ) : (
+                      filteredEmployees.map((emp) => (
+                        <button
+                          key={emp.empId}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setFRequester(emp.fullName);
+                            setRequesterOpen(false);
+                          }}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            padding: '7px 10px',
+                            border: 'none',
+                            borderBottom: '1px solid #F1F5F9',
+                            background: emp.fullName === fRequester ? '#EFF6FF' : '#FFFFFF',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <span style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A' }}>{emp.fullName}</span>
+                          <span style={{ fontSize: 11, color: '#64748B', whiteSpace: 'nowrap' }}>
+                            {emp.empId}
+                            {emp.deptName ? ` • ${emp.deptName}` : ''}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Lý do tuyển</label>
