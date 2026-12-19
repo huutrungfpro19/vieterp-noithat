@@ -103,7 +103,7 @@ export default function RecruitmentRequestsMasterModule({
   const [newPosCode, setNewPosCode] = useState('');
   const [creatingPos, setCreatingPos] = useState(false);
   const [extraPositions, setExtraPositions] = useState<
-    { position_id: string; position_name: string; department_id?: string; status?: string }[]
+    { position_id: string; position_name: string; code?: string; department_id?: string; status?: string }[]
   >([]);
 
   const [showNewCondForm, setShowNewCondForm] = useState(false);
@@ -322,6 +322,28 @@ export default function RecruitmentRequestsMasterModule({
     setModalOpen(true);
   };
 
+  const getAutoPositionCode = (deptName: string) => {
+    const deptObj = (specData?.departments || []).find((d) => d.dept_name === deptName);
+    const prefix = (
+      deptObj?.code ||
+      deptObj?.dept_id?.replace(/^DEPT_/, '').replace(/_/g, '-') ||
+      'VT'
+    )
+      .trim()
+      .toUpperCase();
+    const dId = deptObj?.dept_id || '';
+    const allPos = [...(specData?.positions || []), ...extraPositions];
+    const usedCodes = new Set(allPos.map((p) => (p.code || '').toUpperCase()).filter(Boolean));
+    const deptCount = allPos.filter((p) => !dId || p.department_id === dId).length;
+    let seq = deptCount + 1;
+    let candidate = `${prefix}-${String(seq).padStart(2, '0')}`;
+    while (usedCodes.has(candidate)) {
+      seq += 1;
+      candidate = `${prefix}-${String(seq).padStart(2, '0')}`;
+    }
+    return candidate;
+  };
+
   const handleDeptChange = (nextDept: string) => {
     setFDept(nextDept);
     const nextPositions = getPositionsForDept(nextDept);
@@ -329,6 +351,9 @@ export default function RecruitmentRequestsMasterModule({
       setFPosition(nextPositions[0]?.position_name || '');
     } else if (nextPositions.length > 0 && !nextPositions.some((p) => p.position_name === fPosition)) {
       setFPosition(nextPositions[0].position_name);
+    }
+    if (showNewPosForm) {
+      setNewPosCode(getAutoPositionCode(nextDept));
     }
   };
 
@@ -338,14 +363,7 @@ export default function RecruitmentRequestsMasterModule({
       showToast('Vui lòng nhập tên vị trí mới', 'error');
       return;
     }
-    const rawCode =
-      newPosCode.trim().toUpperCase() ||
-      normalizeViText(posName)
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_|_$/g, '')
-        .slice(0, 14)
-        .toUpperCase() ||
-      `POS_${Date.now().toString().slice(-4)}`;
+    const rawCode = (newPosCode.trim() || getAutoPositionCode(fDept)).toUpperCase();
     const positionId = `POS_${rawCode.replace(/[^A-Z0-9]/g, '_')}`;
     const dId = selectedDeptId || 'DEPT_TK';
 
@@ -363,7 +381,7 @@ export default function RecruitmentRequestsMasterModule({
       );
       setExtraPositions((prev) => [
         ...prev,
-        { position_id: positionId, position_name: posName, department_id: dId, status: 'active' },
+        { position_id: positionId, position_name: posName, code: rawCode, department_id: dId, status: 'active' },
       ]);
       setFPosition(posName);
       setNewPosName('');
@@ -1268,7 +1286,11 @@ export default function RecruitmentRequestsMasterModule({
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Vị trí cần tuyển *</label>
                   <button
                     type="button"
-                    onClick={() => setShowNewPosForm((v) => !v)}
+                    onClick={() => {
+                      const next = !showNewPosForm;
+                      setShowNewPosForm(next);
+                      if (next) setNewPosCode(getAutoPositionCode(fDept));
+                    }}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -1326,7 +1348,7 @@ export default function RecruitmentRequestsMasterModule({
                       type="text"
                       value={newPosCode}
                       onChange={(e) => setNewPosCode(e.target.value.toUpperCase())}
-                      placeholder="Mã (tùy chọn)"
+                      placeholder="Mã vị trí tự động"
                       className="input"
                     />
                     <button
