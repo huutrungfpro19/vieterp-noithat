@@ -106,14 +106,13 @@ export default function HrDecisionsMasterModule({ specData, onSuiteAction }: Pro
   }, [decisions]);
 
   const employeeOptions = useMemo(() => {
-    if (specData?.employees?.length) {
-      return specData.employees.map((e) => {
+    return (specData?.employees || [])
+      .filter((e) => (e.status || '').toUpperCase() !== 'RESIGNED')
+      .map((e) => {
         const deptName = specData.departments.find((d) => d.dept_id === e.dept_id)?.dept_name || e.dept_id;
         return { code: e.emp_id, name: e.full_name, dept: deptName };
       });
-    }
-    return decisions.map((d) => ({ code: d.empCode, name: d.empName, dept: d.dept }));
-  }, [specData?.employees, specData?.departments, decisions]);
+  }, [specData?.employees, specData?.departments]);
 
   const filteredDecisions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -141,7 +140,7 @@ export default function HrDecisionsMasterModule({ specData, onSuiteAction }: Pro
 
   const openAddModal = () => {
     setEditingDec(null);
-    const first = employeeOptions[0] || { code: 'NV001', name: 'Nguyễn Minh Quân', dept: 'Ban Giám Đốc' };
+    const first = employeeOptions[0] || { code: '', name: '', dept: '' };
     setFDecNo(`QĐ-NS-2026/${String(decisions.length + 10).padStart(2, '0')}`);
     setFType('appointment');
     setFEmpCode(first.code);

@@ -127,17 +127,16 @@ export default function LaborContractsMasterModule({ specData, onSuiteAction }: 
   }, [contracts, searchTerm, typeFilter, statusFilter]);
 
   const employeeOptions = useMemo(() => {
-    if (specData?.employees?.length) {
-      return specData.employees.map((e) => ({ code: e.emp_id, name: e.full_name }));
-    }
-    return contracts.map((c) => ({ code: c.empCode, name: c.empName }));
-  }, [specData?.employees, contracts]);
+    return (specData?.employees || [])
+      .filter((e) => (e.status || '').toUpperCase() !== 'RESIGNED')
+      .map((e) => ({ code: e.emp_id, name: e.full_name }));
+  }, [specData?.employees]);
 
   const openAddModal = () => {
     setEditingContract(null);
     setFContractNo(`HĐ-2026/${String(contracts.length + 1).padStart(3, '0')}`);
     setFType('HĐLĐ 12 tháng');
-    setFEmpCode(employeeOptions[0]?.code || 'NV001');
+    setFEmpCode(employeeOptions[0]?.code || '');
     setFStartDate('2026-12-10');
     setFEndDate('2027-12-10');
     setFSalary(15000000);

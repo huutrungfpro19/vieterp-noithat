@@ -78,8 +78,8 @@ export default function RecruitmentPlansMasterModule({ specData, onSuiteAction }
   const [fPlanName, setFPlanName] = useState('');
   const [fPosition, setFPosition] = useState('');
   const [fDept, setFDept] = useState('Phòng Thiết Kế');
-  const [fOwner, setFOwner] = useState('Đặng Quốc Bảo');
-  const [fReviewer, setFReviewer] = useState('Trần Thu Hà');
+  const [fOwner, setFOwner] = useState('');
+  const [fReviewer, setFReviewer] = useState('');
   const [fTargetQty, setFTargetQty] = useState<number>(1);
   const [fHiredQty, setFHiredQty] = useState<number>(0);
   const [fStartDate, setFStartDate] = useState('2026-12-10');
@@ -176,8 +176,9 @@ export default function RecruitmentPlansMasterModule({ specData, onSuiteAction }
       setFEndDate('2027-01-15');
       setFChannels('TopCV • Facebook');
     }
-    setFOwner('Đặng Quốc Bảo');
-    setFReviewer('Trần Thu Hà');
+    const firstEmpName = (specData?.employees || []).find((e) => (e.status || '').toUpperCase() !== 'RESIGNED')?.full_name || '';
+    setFOwner(firstEmpName);
+    setFReviewer('');
     setFHiredQty(0);
     setFStartDate('2026-12-10');
     setFBudget(8000000);
@@ -226,8 +227,8 @@ export default function RecruitmentPlansMasterModule({ specData, onSuiteAction }
         planName: fPlanName.trim(),
         position: fPosition.trim(),
         dept: fDept,
-        owner: fOwner.trim() || 'Đặng Quốc Bảo',
-        reviewer: fReviewer.trim() || 'Trưởng bộ phận',
+        owner: fOwner.trim(),
+        reviewer: fReviewer.trim(),
         targetQty: Math.max(1, Number(fTargetQty) || 1),
         hiredQty: Math.max(0, Number(fHiredQty) || 0),
         stage: editingPlan ? editingPlan.stage : 'sourcing',
@@ -888,11 +889,29 @@ export default function RecruitmentPlansMasterModule({ specData, onSuiteAction }
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>HR phụ trách</label>
-                <input type="text" value={fOwner} onChange={(e) => setFOwner(e.target.value)} className="input" />
+                <select value={fOwner} onChange={(e) => setFOwner(e.target.value)} className="input">
+                  <option value="">-- Chọn nhân viên --</option>
+                  {(specData?.employees || [])
+                    .filter((e) => (e.status || '').toUpperCase() !== 'RESIGNED')
+                    .map((e) => (
+                      <option key={e.emp_id} value={e.full_name}>
+                        {e.emp_id} — {e.full_name}
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Hội đồng test nghề</label>
-                <input type="text" value={fReviewer} onChange={(e) => setFReviewer(e.target.value)} className="input" />
+                <select value={fReviewer} onChange={(e) => setFReviewer(e.target.value)} className="input">
+                  <option value="">-- Chọn nhân viên --</option>
+                  {(specData?.employees || [])
+                    .filter((e) => (e.status || '').toUpperCase() !== 'RESIGNED')
+                    .map((e) => (
+                      <option key={e.emp_id} value={e.full_name}>
+                        {e.emp_id} — {e.full_name}
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Chỉ tiêu đợt</label>

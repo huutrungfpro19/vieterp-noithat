@@ -118,7 +118,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
   const [fDeptId, setFDeptId] = useState('DEPT_TK');
   const [fGroup, setFGroup] = useState<EmployeeGroup>('office');
   const [fPositionId, setFPositionId] = useState('POS_KTS');
-  const [fManagerId, setFManagerId] = useState('NV001');
+  const [fManagerId, setFManagerId] = useState('');
   const [fShift, setFShift] = useState('CA-VP');
   const [fAttCode, setFAttCode] = useState('');
   const [fDevice, setFDevice] = useState('MC-VP-01');
@@ -433,7 +433,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
     setFDeptId(deptOptions[0]?.id || 'DEPT_TK');
     setFGroup('office');
     setFPositionId(positionOptions[0]?.id || 'POS_KTS');
-    setFManagerId('NV001');
+    setFManagerId('');
     setFShift('CA-VP');
     setFAttCode('');
     setFDevice('MC-VP-01');

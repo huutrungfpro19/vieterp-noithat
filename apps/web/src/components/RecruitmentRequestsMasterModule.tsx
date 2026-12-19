@@ -222,7 +222,7 @@ export default function RecruitmentRequestsMasterModule({
 
   const employeeOptions = useMemo(() => {
     return (specData?.employees || [])
-      .filter((e) => e.full_name)
+      .filter((e) => e.full_name && (e.status || '').toUpperCase() !== 'RESIGNED')
       .map((e) => ({
         empId: e.emp_id,
         fullName: e.full_name,

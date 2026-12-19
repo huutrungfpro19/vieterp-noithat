@@ -243,14 +243,30 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
     statusFilter,
   ]);
 
+  const getAutoDeptCode = (parentId?: string) => {
+    const parentObj = parentId ? deptMap.get(parentId) : undefined;
+    const prefix = (parentObj?.code || 'BP').trim().toUpperCase();
+    const usedCodes = new Set(departments.map((d) => d.code.toUpperCase()));
+    let seq = parentObj
+      ? (childrenByParent.get(parentObj.id)?.length || 0) + 1
+      : departments.length + 1;
+    let candidate = `${prefix}-${String(seq).padStart(2, '0')}`;
+    while (usedCodes.has(candidate)) {
+      seq += 1;
+      candidate = `${prefix}-${String(seq).padStart(2, '0')}`;
+    }
+    return candidate;
+  };
+
   // Open Create Modal (optionally prefilled from parent)
   const openCreateModal = (parent?: DepartmentComputed) => {
+    const defaultParentId = parent?.id ?? '';
     setEditModal({
       mode: 'create',
-      code: parent ? `${parent.code}-` : '',
+      code: getAutoDeptCode(defaultParentId),
       name: '',
-      parentId: parent?.id ?? (departments[0]?.id || ''),
-      managerEmpId: parent?.head_employee_id ?? specData.employees[0]?.emp_id ?? 'NV001',
+      parentId: defaultParentId,
+      managerEmpId: parent?.head_employee_id || '',
       costType: parent?.cost_type ?? 'direct',
       location: parent?.location ?? 'Văn phòng',
       headcountTarget: 4,
@@ -352,7 +368,7 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
       await orgApiService.create(
         {
           name: vacantModal.titleName,
-          managerId: dept?.head_employee_id || 'NV001',
+          managerId: dept?.head_employee_id || '',
           deptId: vacantModal.deptId,
           positionId: vacantModal.positionId,
           status: 'VACANT',
@@ -1234,7 +1250,14 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
                   <select
                     className="select"
                     value={editModal.parentId}
-                    onChange={(e) => setEditModal({ ...editModal, parentId: e.target.value })}
+                    onChange={(e) => {
+                      const nextParentId = e.target.value;
+                      setEditModal({
+                        ...editModal,
+                        parentId: nextParentId,
+                        code: editModal.mode === 'create' ? getAutoDeptCode(nextParentId) : editModal.code,
+                      });
+                    }}
                   >
                     <option value="">— Cấp cao nhất (Root) —</option>
                     {(() => {
@@ -1256,11 +1279,14 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
                     value={editModal.managerEmpId}
                     onChange={(e) => setEditModal({ ...editModal, managerEmpId: e.target.value })}
                   >
-                    {specData.employees.map((e) => (
-                      <option key={e.emp_id} value={e.emp_id}>
-                        {e.emp_id} — {e.full_name}
-                      </option>
-                    ))}
+                    <option value="">— Chưa có trưởng bộ phận —</option>
+                    {specData.employees
+                      .filter((e) => (e.status || '').toUpperCase() !== 'RESIGNED')
+                      .map((e) => (
+                        <option key={e.emp_id} value={e.emp_id}>
+                          {e.emp_id} — {e.full_name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>

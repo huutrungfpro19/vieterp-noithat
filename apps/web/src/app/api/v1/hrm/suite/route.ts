@@ -1659,7 +1659,7 @@ export async function POST(req: NextRequest) {
         company_id: String(body.companyId || 'COMP_01'),
         parent_dept_id: body.parentId ? String(body.parentId) : null,
         dept_name: String(body.deptName),
-        manager_emp_id: String(body.managerEmpId || 'NV001'),
+        manager_emp_id: body.managerEmpId ? String(body.managerEmpId) : '',
         code: rawCode || deptId.replace(/^DEPT_/, ''),
         cost_type: String(body.costType || 'indirect'),
         location: String(body.location || 'Văn phòng'),
@@ -1683,7 +1683,7 @@ export async function POST(req: NextRequest) {
     if (body.deptName !== undefined) patch.dept_name = String(body.deptName);
     if (body.code !== undefined) patch.code = String(body.code).toUpperCase();
     if (body.parentId !== undefined) patch.parent_dept_id = body.parentId ? String(body.parentId) : null;
-    if (body.managerEmpId !== undefined) patch.manager_emp_id = String(body.managerEmpId);
+    if (body.managerEmpId !== undefined) patch.manager_emp_id = body.managerEmpId ? String(body.managerEmpId) : '';
     if (body.costType !== undefined) patch.cost_type = String(body.costType);
     if (body.location !== undefined) patch.location = String(body.location);
     if (body.headcountTarget !== undefined) patch.headcount_target = Number(body.headcountTarget);

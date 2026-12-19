@@ -103,7 +103,7 @@ export default function CandidatesMasterModule({ specData, onSuiteAction }: Prop
   const [fExpYears, setFExpYears] = useState<number>(2);
   const [fExpectedSalary, setFExpectedSalary] = useState<number>(15000000);
   const [fInterviewDate, setFInterviewDate] = useState('');
-  const [fReviewer, setFReviewer] = useState('Trần Thu Hà');
+  const [fReviewer, setFReviewer] = useState('');
   const [fNotes, setFNotes] = useState('');
   const [fUpdateToken, setFUpdateToken] = useState('');
   const [pdfStatus, setPdfStatus] = useState<{ type: 'idle' | 'ok' | 'warn'; text: string }>({
@@ -201,7 +201,7 @@ export default function CandidatesMasterModule({ specData, onSuiteAction }: Prop
     setFExpYears(2);
     setFExpectedSalary(15000000);
     setFInterviewDate('');
-    setFReviewer('Trần Thu Hà');
+    setFReviewer((specData?.employees || []).find((e) => (e.status || '').toUpperCase() !== 'RESIGNED')?.full_name || '');
     setFNotes('');
     setFUpdateToken(generateUpdateToken(nextCode));
     setPdfStatus({ type: 'idle', text: '' });
