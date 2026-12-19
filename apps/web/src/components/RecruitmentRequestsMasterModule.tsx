@@ -100,6 +100,8 @@ export default function RecruitmentRequestsMasterModule({
     { position_id: string; position_name: string; code?: string; department_id?: string; status?: string }[]
   >([]);
 
+  const [condPickerOpen, setCondPickerOpen] = useState(false);
+  const [condSearch, setCondSearch] = useState('');
   const [showNewCondForm, setShowNewCondForm] = useState(false);
   const [newCondName, setNewCondName] = useState('');
   const [newCondVal, setNewCondVal] = useState('');
@@ -305,6 +307,8 @@ export default function RecruitmentRequestsMasterModule({
     setNewPosName('');
     setNewPosCode('');
     setShowNewCondForm(false);
+    setCondPickerOpen(false);
+    setCondSearch('');
     setNewCondName('');
     setNewCondVal('');
     setFReason('new_headcount');
@@ -330,6 +334,8 @@ export default function RecruitmentRequestsMasterModule({
     setNewPosName('');
     setNewPosCode('');
     setShowNewCondForm(false);
+    setCondPickerOpen(false);
+    setCondSearch('');
     setNewCondName('');
     setNewCondVal('');
     setFReason(r.reason);
@@ -1572,60 +1578,152 @@ export default function RecruitmentRequestsMasterModule({
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Kênh đăng tuyển</label>
                 <input type="text" value={fChannels} onChange={(e) => setFChannels(e.target.value)} className="input" />
               </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <div style={{ gridColumn: '1 / -1', position: 'relative' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Điều kiện tuyển dụng &amp; Tiêu chí test *</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !showNewCondForm;
-                      setShowNewCondForm(next);
-                      if (next) {
-                        setNewCondDeptId(selectedDeptId);
-                        setNewCondPositionId(selectedPositionId);
-                        setNewCondQualId(fQualId);
-                      }
-                    }}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCondPickerOpen((v) => !v);
+                        setShowNewCondForm(false);
+                      }}
+                      style={{
+                        height: 26,
+                        padding: '0 10px',
+                        borderRadius: 7,
+                        border: '1px solid #BFDBFE',
+                        background: condPickerOpen ? '#2563EB' : '#EFF6FF',
+                        color: condPickerOpen ? '#FFFFFF' : '#1D4ED8',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {condPickerOpen ? 'Đóng danh sách ĐK' : `+ Thêm điều kiện tuyển dụng (${allConditionCatalog.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !showNewCondForm;
+                        setShowNewCondForm(next);
+                        setCondPickerOpen(false);
+                        if (next) {
+                          setNewCondDeptId(selectedDeptId);
+                          setNewCondPositionId(selectedPositionId);
+                          setNewCondQualId(fQualId);
+                        }
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        color: '#2563EB',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {showNewCondForm ? 'Đóng tạo mới' : '+ Tạo ĐK mới'}
+                    </button>
+                  </div>
+                </div>
+                {condPickerOpen && (
+                  <div
                     style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      color: '#2563EB',
-                      cursor: 'pointer',
+                      marginBottom: 8,
+                      borderRadius: 10,
+                      background: '#FFFFFF',
+                      border: '1px solid #CBD5E1',
+                      boxShadow: '0 10px 25px rgba(15,23,42,0.12)',
+                      overflow: 'hidden',
                     }}
                   >
-                    {showNewCondForm ? 'Đóng tạo mới' : '+ Tạo ĐK mới'}
-                  </button>
-                </div>
-                {allConditionCatalog.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                    {allConditionCatalog.map((c) => {
-                      const active = isConditionSelected(c);
-                      return (
-                        <button
-                          key={c.rc_id}
-                          type="button"
-                          title={c.val ? `${c.name}: ${c.val}` : c.name}
-                          onClick={() => handleToggleConditionChip(c)}
-                          style={{
-                            padding: '4px 9px',
-                            borderRadius: 999,
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            border: active ? '1px solid #2563EB' : '1px solid #CBD5E1',
-                            background: active ? '#EFF6FF' : '#F8FAFC',
-                            color: active ? '#1D4ED8' : '#334155',
-                          }}
-                        >
-                          {active ? '✓ ' : '+ '}
-                          {c.code ? `[${c.code}] ` : ''}
-                          {c.name}
-                        </button>
-                      );
-                    })}
+                    <div style={{ padding: '8px 10px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        value={condSearch}
+                        onChange={(e) => setCondSearch(e.target.value)}
+                        placeholder="Tìm điều kiện theo mã, tên hoặc tiêu chuẩn..."
+                        className="input"
+                        style={{ height: 30, fontSize: 12 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setCondPickerOpen(false)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'inline-flex', padding: 4 }}
+                        title="Đóng"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                    <div style={{ maxHeight: 210, overflowY: 'auto' }}>
+                      {(() => {
+                        const qCond = normalizeViText(condSearch);
+                        const visible = allConditionCatalog.filter((c) => {
+                          if (!qCond) return true;
+                          return (
+                            normalizeViText(c.code || '').includes(qCond) ||
+                            normalizeViText(c.name || '').includes(qCond) ||
+                            normalizeViText(c.val || '').includes(qCond)
+                          );
+                        });
+                        if (visible.length === 0) {
+                          return (
+                            <div style={{ padding: '12px 14px', fontSize: 12, color: '#64748B', textAlign: 'center' }}>
+                              Không có điều kiện phù hợp với chức vụ / chuyên môn đang chọn.
+                            </div>
+                          );
+                        }
+                        return visible.map((c) => {
+                          const active = isConditionSelected(c);
+                          return (
+                            <button
+                              key={c.rc_id}
+                              type="button"
+                              onClick={() => handleToggleConditionChip(c)}
+                              style={{
+                                width: '100%',
+                                textAlign: 'left',
+                                padding: '8px 12px',
+                                border: 'none',
+                                borderBottom: '1px solid #F1F5F9',
+                                background: active ? '#EFF6FF' : '#FFFFFF',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 10,
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontSize: 12.5, fontWeight: 600, color: active ? '#1D4ED8' : '#0F172A' }}>
+                                  {active ? '✓ ' : '+ '}
+                                  {c.code ? `[${c.code}] ` : ''}
+                                  {c.name}
+                                </div>
+                                {c.val && (
+                                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>{c.val}</div>
+                                )}
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  padding: '2px 7px',
+                                  borderRadius: 999,
+                                  background: c.level === 'Bắt buộc' ? '#FEF2F2' : '#FFFBEB',
+                                  color: c.level === 'Bắt buộc' ? '#B91C1C' : '#B45309',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {c.level || 'Bắt buộc'}
+                              </span>
+                            </button>
+                          );
+                        });
+                      })()}
+                    </div>
                   </div>
                 )}
                 {showNewCondForm && (
