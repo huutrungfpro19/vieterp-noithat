@@ -98,6 +98,24 @@ export default function RecruitmentRequestsMasterModule({
   const [fChannels, setFChannels] = useState('TopCV, Facebook Nhóm thợ');
   const [fConditions, setFConditions] = useState('');
   const [requesterOpen, setRequesterOpen] = useState(false);
+  const [showNewPosForm, setShowNewPosForm] = useState(false);
+  const [newPosName, setNewPosName] = useState('');
+  const [newPosCode, setNewPosCode] = useState('');
+  const [creatingPos, setCreatingPos] = useState(false);
+  const [extraPositions, setExtraPositions] = useState<
+    { position_id: string; position_name: string; department_id?: string; status?: string }[]
+  >([]);
+
+  const [showNewCondForm, setShowNewCondForm] = useState(false);
+  const [newCondName, setNewCondName] = useState('');
+  const [newCondVal, setNewCondVal] = useState('');
+  const [newCondGroup, setNewCondGroup] = useState('Toàn công ty');
+  const [newCondLevel, setNewCondLevel] = useState('Bắt buộc');
+  const [creatingCond, setCreatingCond] = useState(false);
+  const [extraConditions, setExtraConditions] = useState<
+    { rc_id: string; code: string; name: string; grp: string; level: string; val: string }[]
+  >([]);
+
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<RecruitmentRequestRecord | null>(null);
@@ -113,6 +131,14 @@ export default function RecruitmentRequestsMasterModule({
     const map = new Map<string, string>();
     (specData?.departments || []).forEach((d) => {
       if (d.dept_id && d.dept_name) map.set(d.dept_id, d.dept_name);
+    });
+    return map;
+  }, [specData?.departments]);
+
+  const deptIdByName = useMemo(() => {
+    const map = new Map<string, string>();
+    (specData?.departments || []).forEach((d) => {
+      if (d.dept_id && d.dept_name) map.set(d.dept_name, d.dept_id);
     });
     return map;
   }, [specData?.departments]);
@@ -137,6 +163,43 @@ export default function RecruitmentRequestsMasterModule({
     });
     return Array.from(set);
   }, [specData?.departments, requests]);
+
+  const selectedDeptId = useMemo(() => deptIdByName.get(fDept) || '', [deptIdByName, fDept]);
+
+  const getPositionsForDept = (deptName: string) => {
+    const dId = deptIdByName.get(deptName) || '';
+    const all = [...(specData?.positions || []), ...extraPositions];
+    const seen = new Set<string>();
+    const list: { position_id: string; position_name: string }[] = [];
+    for (const p of all) {
+      if (p.status === 'inactive') continue;
+      if (dId && p.department_id && p.department_id !== dId) continue;
+      if (!p.position_name || seen.has(p.position_name)) continue;
+      seen.add(p.position_name);
+      list.push({ position_id: p.position_id, position_name: p.position_name });
+    }
+    return list;
+  };
+
+  const positionsForSelectedDept = useMemo(() => {
+    const list = getPositionsForDept(fDept);
+    if (fPosition && !list.some((p) => p.position_name === fPosition)) {
+      return [{ position_id: 'CUSTOM', position_name: fPosition }, ...list];
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [specData?.positions, extraPositions, fDept, deptIdByName, fPosition]);
+
+  const allConditionCatalog = useMemo(() => {
+    const combined = [...(specData?.recruitmentConditions || []), ...extraConditions];
+    const seen = new Set<string>();
+    return combined.filter((c) => {
+      const key = `${c.code}:${c.name}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [specData?.recruitmentConditions, extraConditions]);
 
   const employeeOptions = useMemo(() => {
     return (specData?.employees || [])
@@ -209,14 +272,21 @@ export default function RecruitmentRequestsMasterModule({
   const openAddModal = () => {
     setEditingReq(null);
     setFReqCode(`YCTD-2026/${String(requests.length + 1).padStart(2, '0')}`);
-    setFPosition('');
     const defaultDept =
       currentEmp?.deptName && deptOptions.includes(currentEmp.deptName)
         ? currentEmp.deptName
         : deptOptions[0] || '';
+    const defaultPositions = getPositionsForDept(defaultDept);
     setFDept(defaultDept);
+    setFPosition(defaultPositions[0]?.position_name || '');
     setFRequester(currentEmp?.fullName || currentUserName || '');
     setRequesterOpen(false);
+    setShowNewPosForm(false);
+    setNewPosName('');
+    setNewPosCode('');
+    setShowNewCondForm(false);
+    setNewCondName('');
+    setNewCondVal('');
     setFReason('new_headcount');
     setFQuantity(1);
     setFFilledCount(0);
@@ -235,6 +305,12 @@ export default function RecruitmentRequestsMasterModule({
     setFDept(r.dept);
     setFRequester(r.requester);
     setRequesterOpen(false);
+    setShowNewPosForm(false);
+    setNewPosName('');
+    setNewPosCode('');
+    setShowNewCondForm(false);
+    setNewCondName('');
+    setNewCondVal('');
     setFReason(r.reason);
     setFQuantity(r.quantity);
     setFFilledCount(r.filledCount);
@@ -244,6 +320,122 @@ export default function RecruitmentRequestsMasterModule({
     setFChannels(r.channels);
     setFConditions(r.conditions);
     setModalOpen(true);
+  };
+
+  const handleDeptChange = (nextDept: string) => {
+    setFDept(nextDept);
+    const nextPositions = getPositionsForDept(nextDept);
+    if (!editingReq) {
+      setFPosition(nextPositions[0]?.position_name || '');
+    } else if (nextPositions.length > 0 && !nextPositions.some((p) => p.position_name === fPosition)) {
+      setFPosition(nextPositions[0].position_name);
+    }
+  };
+
+  const handleQuickCreatePosition = async () => {
+    const posName = newPosName.trim();
+    if (!posName) {
+      showToast('Vui lòng nhập tên vị trí mới', 'error');
+      return;
+    }
+    const rawCode =
+      newPosCode.trim().toUpperCase() ||
+      normalizeViText(posName)
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '')
+        .slice(0, 14)
+        .toUpperCase() ||
+      `POS_${Date.now().toString().slice(-4)}`;
+    const positionId = `POS_${rawCode.replace(/[^A-Z0-9]/g, '_')}`;
+    const dId = selectedDeptId || 'DEPT_TK';
+
+    setCreatingPos(true);
+    try {
+      await onSuiteAction(
+        {
+          action: 'CREATE_POSITION',
+          positionId,
+          code: rawCode,
+          positionName: posName,
+          departmentId: dId,
+        },
+        `Đã thêm vị trí "${posName}" vào danh mục`,
+      );
+      setExtraPositions((prev) => [
+        ...prev,
+        { position_id: positionId, position_name: posName, department_id: dId, status: 'active' },
+      ]);
+      setFPosition(posName);
+      setNewPosName('');
+      setNewPosCode('');
+      setShowNewPosForm(false);
+      showToast(`Đã thêm vị trí "${posName}" vào danh mục`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể tạo vị trí mới', 'error');
+    } finally {
+      setCreatingPos(false);
+    }
+  };
+
+  const formatConditionLine = (c: { name: string; val: string }) =>
+    c.val ? `- ${c.name}: ${c.val}` : `- ${c.name}`;
+
+  const isConditionSelected = (c: { name: string; val: string }) => {
+    const line = formatConditionLine(c);
+    return fConditions.includes(line) || fConditions.includes(c.name);
+  };
+
+  const handleToggleConditionChip = (c: { name: string; val: string }) => {
+    const line = formatConditionLine(c);
+    if (fConditions.includes(line)) {
+      const next = fConditions
+        .split('\n')
+        .filter((l) => l.trim() !== line)
+        .join('\n')
+        .trim();
+      setFConditions(next);
+    } else {
+      setFConditions((prev) => (prev.trim() ? `${prev.trim()}\n${line}` : line));
+    }
+  };
+
+  const handleQuickCreateCondition = async () => {
+    const name = newCondName.trim();
+    const val = newCondVal.trim();
+    if (!name || !val) {
+      showToast('Vui lòng nhập Tên điều kiện và Tiêu chuẩn / Mô tả', 'error');
+      return;
+    }
+    const code = `TD-${String(allConditionCatalog.length + 1).padStart(2, '0')}`;
+    const rcId = `RC-${Date.now().toString().slice(-4)}`;
+
+    setCreatingCond(true);
+    try {
+      await onSuiteAction(
+        {
+          action: 'CREATE_RECRUITMENT_CONDITION',
+          rcId,
+          code,
+          name,
+          value: val,
+          group: newCondGroup,
+          level: newCondLevel,
+        },
+        `Đã thêm điều kiện "${name}" vào danh mục`,
+      );
+      const created = { rc_id: rcId, code, name, grp: newCondGroup, level: newCondLevel, val };
+      setExtraConditions((prev) => [...prev, created]);
+      const line = formatConditionLine(created);
+      setFConditions((prev) => (prev.trim() ? `${prev.trim()}\n${line}` : line));
+      setNewCondName('');
+      setNewCondVal('');
+      setShowNewCondForm(false);
+      showToast(`Đã thêm điều kiện "${name}" vào danh mục`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể tạo điều kiện mới', 'error');
+    } finally {
+      setCreatingCond(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -1065,15 +1257,99 @@ export default function RecruitmentRequestsMasterModule({
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Bộ phận yêu cầu</label>
-                <select value={fDept} onChange={(e) => setFDept(e.target.value)} className="input">
+                <select value={fDept} onChange={(e) => handleDeptChange(e.target.value)} className="input">
                   {deptOptions.map((d) => (
                     <option key={d} value={d}>{d}</option>
                   ))}
                 </select>
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Vị trí cần tuyển *</label>
-                <input type="text" value={fPosition} onChange={(e) => setFPosition(e.target.value)} className="input" required />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Vị trí cần tuyển *</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPosForm((v) => !v)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: '#2563EB',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showNewPosForm ? 'Đóng tạo mới' : '+ Tạo vị trí mới'}
+                  </button>
+                </div>
+                <select
+                  value={fPosition}
+                  onChange={(e) => setFPosition(e.target.value)}
+                  className="input"
+                  required
+                >
+                  {positionsForSelectedDept.length === 0 ? (
+                    <option value="">-- Bộ phận này chưa có vị trí (bấm + Tạo vị trí mới) --</option>
+                  ) : (
+                    <>
+                      <option value="">-- Chọn vị trí từ danh mục --</option>
+                      {positionsForSelectedDept.map((p) => (
+                        <option key={p.position_id} value={p.position_name}>
+                          {p.position_name}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+                {showNewPosForm && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: 10,
+                      borderRadius: 10,
+                      background: '#F8FAFC',
+                      border: '1px solid #CBD5E1',
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 130px auto',
+                      gap: 8,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={newPosName}
+                      onChange={(e) => setNewPosName(e.target.value)}
+                      placeholder={`Tên vị trí mới (${fDept || 'bộ phận'}) *`}
+                      className="input"
+                    />
+                    <input
+                      type="text"
+                      value={newPosCode}
+                      onChange={(e) => setNewPosCode(e.target.value.toUpperCase())}
+                      placeholder="Mã (tùy chọn)"
+                      className="input"
+                    />
+                    <button
+                      type="button"
+                      disabled={creatingPos}
+                      onClick={handleQuickCreatePosition}
+                      style={{
+                        height: 34,
+                        padding: '0 12px',
+                        borderRadius: 8,
+                        border: 'none',
+                        background: '#059669',
+                        color: '#FFFFFF',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: creatingPos ? 'not-allowed' : 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {creatingPos ? 'Đang lưu...' : 'Lưu vị trí'}
+                    </button>
+                  </div>
+                )}
               </div>
               <div style={{ position: 'relative' }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Người đề xuất</label>
@@ -1210,8 +1486,114 @@ export default function RecruitmentRequestsMasterModule({
                 <input type="text" value={fChannels} onChange={(e) => setFChannels(e.target.value)} className="input" />
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Điều kiện tuyển dụng &amp; Tiêu chí test *</label>
-                <textarea rows={3} value={fConditions} onChange={(e) => setFConditions(e.target.value)} className="input" style={{ height: 'auto', padding: 9 }} required />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Điều kiện tuyển dụng &amp; Tiêu chí test *</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCondForm((v) => !v)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: '#2563EB',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showNewCondForm ? 'Đóng tạo mới' : '+ Tạo ĐK mới'}
+                  </button>
+                </div>
+                {allConditionCatalog.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {allConditionCatalog.map((c) => {
+                      const active = isConditionSelected(c);
+                      return (
+                        <button
+                          key={c.rc_id}
+                          type="button"
+                          title={c.val ? `${c.name}: ${c.val}` : c.name}
+                          onClick={() => handleToggleConditionChip(c)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 999,
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            border: active ? '1px solid #2563EB' : '1px solid #CBD5E1',
+                            background: active ? '#EFF6FF' : '#F8FAFC',
+                            color: active ? '#1D4ED8' : '#334155',
+                          }}
+                        >
+                          {active ? '✓ ' : '+ '}
+                          {c.code ? `[${c.code}] ` : ''}
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {showNewCondForm && (
+                  <div
+                    style={{
+                      marginBottom: 8,
+                      padding: 10,
+                      borderRadius: 10,
+                      background: '#F8FAFC',
+                      border: '1px solid #CBD5E1',
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: 8,
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={newCondName}
+                      onChange={(e) => setNewCondName(e.target.value)}
+                      placeholder="Tên điều kiện mới *"
+                      className="input"
+                    />
+                    <input
+                      type="text"
+                      value={newCondVal}
+                      onChange={(e) => setNewCondVal(e.target.value)}
+                      placeholder="Tiêu chuẩn / Mô tả chi tiết *"
+                      className="input"
+                    />
+                    <select value={newCondGroup} onChange={(e) => setNewCondGroup(e.target.value)} className="input">
+                      <option value="Toàn công ty">Toàn công ty</option>
+                      <option value="Xưởng sản xuất">Xưởng sản xuất</option>
+                      <option value="Văn phòng">Văn phòng</option>
+                      <option value="Công trình">Công trình</option>
+                    </select>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <select value={newCondLevel} onChange={(e) => setNewCondLevel(e.target.value)} className="input" style={{ flex: 1 }}>
+                        <option value="Bắt buộc">Bắt buộc</option>
+                        <option value="Ưu tiên">Ưu tiên</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={creatingCond}
+                        onClick={handleQuickCreateCondition}
+                        style={{
+                          height: 34,
+                          padding: '0 12px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#059669',
+                          color: '#FFFFFF',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: creatingCond ? 'not-allowed' : 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {creatingCond ? 'Đang lưu...' : 'Lưu ĐK'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <textarea rows={3} value={fConditions} onChange={(e) => setFConditions(e.target.value)} className="input" style={{ height: 'auto', padding: 9 }} placeholder="Chọn nhanh từ danh mục phía trên hoặc nhập thêm tiêu chí test..." required />
               </div>
             </div>
 

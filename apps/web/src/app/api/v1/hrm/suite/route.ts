@@ -350,6 +350,7 @@ export async function POST(req: NextRequest) {
     if (!reqId) return NextResponse.json({ error: 'Thiếu reqId.' }, { status: 400 });
     const patch: Record<string, unknown> = {};
     if (body.reqCode !== undefined) patch.req_code = String(body.reqCode).toUpperCase();
+    if (body.positionId !== undefined) patch.position_id = String(body.positionId);
     if (body.position !== undefined) patch.position_title = String(body.position);
     if (body.deptId !== undefined) patch.dept_id = String(body.deptId);
     if (body.deptName !== undefined) patch.dept_name = String(body.deptName);

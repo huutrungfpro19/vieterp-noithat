@@ -185,11 +185,22 @@ export class RecruitmentRequestApiService {
     return found?.dept_id;
   }
 
+  private resolvePositionId(positionName?: string, deptId?: string): string | undefined {
+    if (!positionName) return undefined;
+    const positions = this.specData?.positions || [];
+    const exactInDept = deptId
+      ? positions.find((p) => p.position_name === positionName && p.department_id === deptId)
+      : undefined;
+    const anyMatch = positions.find((p) => p.position_name === positionName);
+    return (exactInDept || anyMatch)?.position_id;
+  }
+
   async create(payload: Omit<RecruitmentRequestRecord, 'id'>) {
     if (USE_MOCK_DATA || !this.suiteAction) return;
     const deptId = this.resolveDeptId(payload.dept);
+    const positionId = this.resolvePositionId(payload.position, deptId);
     await this.suiteAction(
-      { action: 'CREATE_REC_REQUEST', ...payload, deptId, deptName: payload.dept },
+      { action: 'CREATE_REC_REQUEST', ...payload, deptId, positionId, deptName: payload.dept },
       `Đã tạo yêu cầu ${payload.reqCode}`,
     );
   }
@@ -197,8 +208,9 @@ export class RecruitmentRequestApiService {
   async update(id: string, payload: Partial<RecruitmentRequestRecord>) {
     if (USE_MOCK_DATA || !this.suiteAction) return;
     const deptId = this.resolveDeptId(payload.dept);
+    const positionId = this.resolvePositionId(payload.position, deptId);
     await this.suiteAction(
-      { action: 'UPDATE_REC_REQUEST', reqId: id, ...payload, deptId, deptName: payload.dept },
+      { action: 'UPDATE_REC_REQUEST', reqId: id, ...payload, deptId, positionId, deptName: payload.dept },
       `Đã cập nhật yêu cầu ${payload.reqCode || id}`,
     );
   }
