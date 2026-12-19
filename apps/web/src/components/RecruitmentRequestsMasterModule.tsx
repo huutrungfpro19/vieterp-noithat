@@ -109,11 +109,23 @@ export default function RecruitmentRequestsMasterModule({
   const [showNewCondForm, setShowNewCondForm] = useState(false);
   const [newCondName, setNewCondName] = useState('');
   const [newCondVal, setNewCondVal] = useState('');
-  const [newCondGroup, setNewCondGroup] = useState('Toàn công ty');
+  const [newCondDeptId, setNewCondDeptId] = useState('');
+  const [newCondPositionId, setNewCondPositionId] = useState('');
+  const [newCondQualId, setNewCondQualId] = useState('');
   const [newCondLevel, setNewCondLevel] = useState('Bắt buộc');
   const [creatingCond, setCreatingCond] = useState(false);
   const [extraConditions, setExtraConditions] = useState<
-    { rc_id: string; code: string; name: string; grp: string; level: string; val: string }[]
+    {
+      rc_id: string;
+      code: string;
+      name: string;
+      grp: string;
+      level: string;
+      val: string;
+      dept_id?: string;
+      position_id?: string;
+      qual_id?: string;
+    }[]
   >([]);
 
   const [saving, setSaving] = useState(false);
@@ -190,6 +202,16 @@ export default function RecruitmentRequestsMasterModule({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specData?.positions, extraPositions, fDept, deptIdByName, fPosition]);
 
+  const selectedPositionId = useMemo(() => {
+    if (!fPosition) return '';
+    const allPos = [...(specData?.positions || []), ...extraPositions];
+    const exact = selectedDeptId
+      ? allPos.find((p) => p.position_name === fPosition && p.department_id === selectedDeptId)
+      : undefined;
+    const anyMatch = allPos.find((p) => p.position_name === fPosition);
+    return (exact || anyMatch)?.position_id || '';
+  }, [specData?.positions, extraPositions, fPosition, selectedDeptId]);
+
   const allConditionCatalog = useMemo(() => {
     const combined = [...(specData?.recruitmentConditions || []), ...extraConditions];
     const seen = new Set<string>();
@@ -197,9 +219,11 @@ export default function RecruitmentRequestsMasterModule({
       const key = `${c.code}:${c.name}`;
       if (seen.has(key)) return false;
       seen.add(key);
+      if (c.dept_id && selectedDeptId && c.dept_id !== selectedDeptId) return false;
+      if (c.position_id && selectedPositionId && c.position_id !== selectedPositionId) return false;
       return true;
     });
-  }, [specData?.recruitmentConditions, extraConditions]);
+  }, [specData?.recruitmentConditions, extraConditions, selectedDeptId, selectedPositionId]);
 
   const employeeOptions = useMemo(() => {
     return (specData?.employees || [])
@@ -424,8 +448,19 @@ export default function RecruitmentRequestsMasterModule({
       showToast('Vui lòng nhập Tên điều kiện và Tiêu chuẩn / Mô tả', 'error');
       return;
     }
-    const code = `TD-${String(allConditionCatalog.length + 1).padStart(2, '0')}`;
+    const code = `TD-${String((specData?.recruitmentConditions?.length || 0) + extraConditions.length + 1).padStart(2, '0')}`;
     const rcId = `RC-${Date.now().toString().slice(-4)}`;
+    const scopeParts: string[] = [];
+    if (newCondDeptId) scopeParts.push(deptMapById.get(newCondDeptId) || newCondDeptId);
+    if (newCondPositionId) {
+      const posObj = [...(specData?.positions || []), ...extraPositions].find((p) => p.position_id === newCondPositionId);
+      scopeParts.push(posObj?.position_name || newCondPositionId);
+    }
+    if (newCondQualId) {
+      const qObj = (specData?.qualifications || []).find((qItem) => qItem.qual_id === newCondQualId);
+      scopeParts.push(qObj?.name || newCondQualId);
+    }
+    const groupLabel = scopeParts.length > 0 ? scopeParts.join(' • ') : 'Tất cả bộ phận';
 
     setCreatingCond(true);
     try {
@@ -436,12 +471,25 @@ export default function RecruitmentRequestsMasterModule({
           code,
           name,
           value: val,
-          group: newCondGroup,
+          group: groupLabel,
+          deptId: newCondDeptId,
+          positionId: newCondPositionId,
+          qualId: newCondQualId,
           level: newCondLevel,
         },
         `Đã thêm điều kiện "${name}" vào danh mục`,
       );
-      const created = { rc_id: rcId, code, name, grp: newCondGroup, level: newCondLevel, val };
+      const created = {
+        rc_id: rcId,
+        code,
+        name,
+        grp: groupLabel,
+        level: newCondLevel,
+        val,
+        dept_id: newCondDeptId,
+        position_id: newCondPositionId,
+        qual_id: newCondQualId,
+      };
       setExtraConditions((prev) => [...prev, created]);
       const line = formatConditionLine(created);
       setFConditions((prev) => (prev.trim() ? `${prev.trim()}\n${line}` : line));
@@ -1512,7 +1560,15 @@ export default function RecruitmentRequestsMasterModule({
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Điều kiện tuyển dụng &amp; Tiêu chí test *</label>
                   <button
                     type="button"
-                    onClick={() => setShowNewCondForm((v) => !v)}
+                    onClick={() => {
+                      const next = !showNewCondForm;
+                      setShowNewCondForm(next);
+                      if (next) {
+                        setNewCondDeptId(selectedDeptId);
+                        setNewCondPositionId(selectedPositionId);
+                        setNewCondQualId('');
+                      }
+                    }}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -1582,11 +1638,46 @@ export default function RecruitmentRequestsMasterModule({
                       placeholder="Tiêu chuẩn / Mô tả chi tiết *"
                       className="input"
                     />
-                    <select value={newCondGroup} onChange={(e) => setNewCondGroup(e.target.value)} className="input">
-                      <option value="Toàn công ty">Toàn công ty</option>
-                      <option value="Xưởng sản xuất">Xưởng sản xuất</option>
-                      <option value="Văn phòng">Văn phòng</option>
-                      <option value="Công trình">Công trình</option>
+                    <select
+                      value={newCondDeptId}
+                      onChange={(e) => {
+                        const nextD = e.target.value;
+                        setNewCondDeptId(nextD);
+                        if (nextD && newCondPositionId) {
+                          const pos = [...(specData?.positions || []), ...extraPositions].find((p) => p.position_id === newCondPositionId);
+                          if (pos && pos.department_id && pos.department_id !== nextD) {
+                            setNewCondPositionId('');
+                          }
+                        }
+                      }}
+                      className="input"
+                    >
+                      <option value="">Tất cả bộ phận</option>
+                      {(specData?.departments || [])
+                        .filter((d) => d.status !== 'INACTIVE')
+                        .map((d) => (
+                          <option key={d.dept_id} value={d.dept_id}>
+                            {d.dept_name}
+                          </option>
+                        ))}
+                    </select>
+                    <select value={newCondPositionId} onChange={(e) => setNewCondPositionId(e.target.value)} className="input">
+                      <option value="">Tất cả chức vụ</option>
+                      {[...(specData?.positions || []), ...extraPositions]
+                        .filter((p) => p.status !== 'inactive' && (!newCondDeptId || !p.department_id || p.department_id === newCondDeptId))
+                        .map((p) => (
+                          <option key={p.position_id} value={p.position_id}>
+                            {p.position_name}
+                          </option>
+                        ))}
+                    </select>
+                    <select value={newCondQualId} onChange={(e) => setNewCondQualId(e.target.value)} className="input">
+                      <option value="">Tất cả chuyên môn</option>
+                      {(specData?.qualifications || []).map((qItem) => (
+                        <option key={qItem.qual_id} value={qItem.qual_id}>
+                          {qItem.code ? `[${qItem.code}] ` : ''}{qItem.name}
+                        </option>
+                      ))}
                     </select>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <select value={newCondLevel} onChange={(e) => setNewCondLevel(e.target.value)} className="input" style={{ flex: 1 }}>

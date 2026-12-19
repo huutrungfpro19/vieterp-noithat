@@ -494,6 +494,9 @@ export interface HrSpecData {
     level: string;
     val: string;
     note: string;
+    dept_id?: string;
+    position_id?: string;
+    qual_id?: string;
   }[];
   evaluationCriteria?: {
     ec_id: string;

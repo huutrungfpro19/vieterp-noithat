@@ -2520,10 +2520,13 @@ export async function POST(req: NextRequest) {
         rc_id: rcId,
         code: rawCode || rcId,
         name: String(body.name || 'Điều kiện mới'),
-        grp: String(body.group || 'Toàn công ty'),
+        grp: String(body.group || 'Tất cả bộ phận'),
         level: String(body.level || 'Bắt buộc'),
         val: String(body.value || ''),
         note: String(body.note || ''),
+        dept_id: String(body.deptId || ''),
+        position_id: String(body.positionId || ''),
+        qual_id: String(body.qualId || ''),
         sort_order: Number(body.sortOrder ?? 99),
       }),
     });
@@ -2543,6 +2546,9 @@ export async function POST(req: NextRequest) {
     if (body.level !== undefined) patch.level = String(body.level);
     if (body.value !== undefined) patch.val = String(body.value);
     if (body.note !== undefined) patch.note = String(body.note);
+    if (body.deptId !== undefined) patch.dept_id = String(body.deptId);
+    if (body.positionId !== undefined) patch.position_id = String(body.positionId);
+    if (body.qualId !== undefined) patch.qual_id = String(body.qualId);
     await sbFetch(`hr_recruitment_conditions?rc_id=eq.${encodeURIComponent(rcId)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),

@@ -9,7 +9,10 @@ export interface RecruitmentConditionRecord {
   id: string;
   code: string;
   name: string;
-  group: 'Toàn công ty' | 'Văn phòng' | 'Xưởng sản xuất' | 'Công trình';
+  group: string;
+  deptId?: string;
+  positionId?: string;
+  qualId?: string;
   level: 'Bắt buộc' | 'Ưu tiên';
   value: string;
   note: string;
@@ -341,7 +344,10 @@ export class HrPolicyApiService {
               id: r.rc_id,
               code: r.code,
               name: r.name,
-              group: (r.grp as RecruitmentConditionRecord['group']) || 'Toàn công ty',
+              group: r.grp || 'Tất cả bộ phận',
+              deptId: r.dept_id || '',
+              positionId: r.position_id || '',
+              qualId: r.qual_id || '',
               level: (r.level as RecruitmentConditionRecord['level']) || 'Bắt buộc',
               value: r.val || '',
               note: r.note || '',

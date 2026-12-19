@@ -105,7 +105,10 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
           id: r.rc_id,
           code: r.code,
           name: r.name,
-          group: (r.grp as RecruitmentConditionRecord['group']) || 'Toàn công ty',
+          group: r.grp || 'Tất cả bộ phận',
+          deptId: r.dept_id || '',
+          positionId: r.position_id || '',
+          qualId: r.qual_id || '',
           level: (r.level as RecruitmentConditionRecord['level']) || 'Bắt buộc',
           value: r.val || '',
           note: r.note || '',
@@ -191,6 +194,9 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
   const [fCode, setFCode] = useState('');
   const [fName, setFName] = useState('');
   const [fGroup, setFGroup] = useState('');
+  const [fDeptId, setFDeptId] = useState('');
+  const [fPositionId, setFPositionId] = useState('');
+  const [fQualId, setFQualId] = useState('');
   const [fLevel, setFLevel] = useState<'Bắt buộc' | 'Ưu tiên'>('Bắt buộc');
   const [fWeight, setFWeight] = useState<number>(10);
   const [fMinScore, setFMinScore] = useState<number>(65);
@@ -200,6 +206,23 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
   const [fValue, setFValue] = useState('');
   const [fNote, setFNote] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const buildRecruitmentScopeLabel = (deptId?: string, positionId?: string, qualId?: string, fallback?: string) => {
+    const parts: string[] = [];
+    if (deptId) {
+      const d = (specData?.departments || []).find((x) => x.dept_id === deptId);
+      parts.push(d?.dept_name || deptId);
+    }
+    if (positionId) {
+      const p = (specData?.positions || []).find((x) => x.position_id === positionId);
+      parts.push(p?.position_name || positionId);
+    }
+    if (qualId) {
+      const qObj = (specData?.qualifications || []).find((x) => x.qual_id === qualId);
+      parts.push(qObj?.name || qualId);
+    }
+    return parts.length > 0 ? parts.join(' • ') : fallback || 'Tất cả bộ phận';
+  };
 
   const [deleteTarget, setDeleteTarget] = useState<{ tab: PolicyTabKey; id: string; code: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -305,7 +328,10 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
     setFValue('');
     setFNote('');
     if (activeTab === 'recruitment') {
-      setFGroup('Toàn công ty');
+      setFDeptId('');
+      setFPositionId('');
+      setFQualId('');
+      setFGroup('Tất cả bộ phận');
       setFLevel('Bắt buộc');
     } else if (activeTab === 'criteria') {
       setFGroup('Kết quả công việc');
@@ -334,6 +360,9 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
 
     if (tab === 'recruitment') {
       const c = item as RecruitmentConditionRecord;
+      setFDeptId(c.deptId || '');
+      setFPositionId(c.positionId || '');
+      setFQualId(c.qualId || '');
       setFGroup(c.group);
       setFLevel(c.level);
     } else if (tab === 'criteria') {
@@ -365,10 +394,14 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
     setSaving(true);
     try {
       if (activeTab === 'recruitment') {
+        const scopeLabel = buildRecruitmentScopeLabel(fDeptId, fPositionId, fQualId, 'Tất cả bộ phận');
         const payload: Omit<RecruitmentConditionRecord, 'id'> = {
           code,
           name,
-          group: (fGroup as RecruitmentConditionRecord['group']) || 'Toàn công ty',
+          group: scopeLabel,
+          deptId: fDeptId,
+          positionId: fPositionId,
+          qualId: fQualId,
           level: fLevel,
           value: fValue.trim() || 'Theo quy chuẩn',
           note: fNote.trim(),
@@ -743,7 +776,11 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
                 <th style={{ textAlign: 'left', padding: '9px 12px', fontWeight: 600 }}>Mã & Nội dung</th>
                 <th style={{ textAlign: 'left', padding: '9px 12px', fontWeight: 600 }}>
-                  {activeTab === 'scales' ? 'Khoảng điểm' : 'Phân nhóm'}
+                  {activeTab === 'scales'
+                    ? 'Khoảng điểm'
+                    : activeTab === 'recruitment'
+                      ? 'Phạm vi áp dụng (Bộ phận • Chức vụ • Chuyên môn)'
+                      : 'Phân nhóm'}
                 </th>
                 <th style={{ textAlign: 'left', padding: '9px 12px', fontWeight: 600 }}>
                   {activeTab === 'recruitment'
@@ -777,7 +814,9 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
                         </div>
                       </div>
                     </td>
-                    <td style={{ padding: '9px 12px', color: '#334155', fontWeight: 500 }}>{c.group}</td>
+                    <td style={{ padding: '9px 12px', color: '#334155', fontWeight: 500 }}>
+                      {buildRecruitmentScopeLabel(c.deptId, c.positionId, c.qualId, c.group)}
+                    </td>
                     <td style={{ padding: '9px 12px' }}>
                       <span
                         style={{
@@ -1096,12 +1135,53 @@ export default function HrPoliciesMasterModule({ activeSub, specData, onSuiteAct
               {activeTab === 'recruitment' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Khối áp dụng</label>
-                    <select value={fGroup} onChange={(e) => setFGroup(e.target.value)} className="input">
-                      <option value="Toàn công ty">Toàn công ty</option>
-                      <option value="Văn phòng">Văn phòng</option>
-                      <option value="Xưởng sản xuất">Xưởng sản xuất</option>
-                      <option value="Công trình">Công trình</option>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Bộ phận áp dụng</label>
+                    <select
+                      value={fDeptId}
+                      onChange={(e) => {
+                        const nextDept = e.target.value;
+                        setFDeptId(nextDept);
+                        if (nextDept && fPositionId) {
+                          const pos = (specData?.positions || []).find((p) => p.position_id === fPositionId);
+                          if (pos && pos.department_id && pos.department_id !== nextDept) {
+                            setFPositionId('');
+                          }
+                        }
+                      }}
+                      className="input"
+                    >
+                      <option value="">Tất cả bộ phận</option>
+                      {(specData?.departments || [])
+                        .filter((d) => d.status !== 'INACTIVE')
+                        .map((d) => (
+                          <option key={d.dept_id} value={d.dept_id}>
+                            {d.dept_name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Chức vụ áp dụng</label>
+                    <select value={fPositionId} onChange={(e) => setFPositionId(e.target.value)} className="input">
+                      <option value="">Tất cả chức vụ</option>
+                      {(specData?.positions || [])
+                        .filter((p) => p.status !== 'inactive' && (!fDeptId || !p.department_id || p.department_id === fDeptId))
+                        .map((p) => (
+                          <option key={p.position_id} value={p.position_id}>
+                            {p.position_name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Chuyên môn / Trình độ</label>
+                    <select value={fQualId} onChange={(e) => setFQualId(e.target.value)} className="input">
+                      <option value="">Tất cả chuyên môn</option>
+                      {(specData?.qualifications || []).map((qItem) => (
+                        <option key={qItem.qual_id} value={qItem.qual_id}>
+                          {qItem.code ? `[${qItem.code}] ` : ''}{qItem.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
