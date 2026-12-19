@@ -3,14 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   Building2,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
   Edit3,
-  LayoutGrid,
   MapPin,
   PauseCircle,
   PlayCircle,
@@ -55,7 +53,6 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
   const deptMap = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments]);
 
   // Filters & View State
-  const [viewMode, setViewMode] = useState<'grid' | 'tree'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [costFilter, setCostFilter] = useState<'all' | DeptCostType>('all');
   const [locationFilter, setLocationFilter] = useState<'all' | DeptLocation>('all');
@@ -528,53 +525,6 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
               <option value="all">Tất cả trạng thái</option>
             </select>
 
-            <div
-              style={{
-                display: 'inline-flex',
-                border: '1px solid var(--border-color)',
-                borderRadius: 8,
-                overflow: 'hidden',
-                background: '#f8fafc',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                style={{
-                  border: 'none',
-                  padding: '5px 9px',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  background: viewMode === 'grid' ? '#4f46e5' : 'transparent',
-                  color: viewMode === 'grid' ? '#fff' : '#475569',
-                }}
-              >
-                <LayoutGrid size={13} /> Thẻ
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('tree')}
-                style={{
-                  border: 'none',
-                  padding: '5px 9px',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  background: viewMode === 'tree' ? '#4f46e5' : 'transparent',
-                  color: viewMode === 'tree' ? '#fff' : '#475569',
-                }}
-              >
-                <Users size={13} /> Bảng phân cấp
-              </button>
-            </div>
-
             <button type="button" className="btn btn-primary btn-sm" style={{ height: 30 }} onClick={() => openCreateModal()}>
               <Plus size={14} /> Thêm bộ phận
             </button>
@@ -666,182 +616,8 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
         </div>
       )}
 
-      {/* C. CHẾ ĐỘ DẠNG THẺ (CARD GRID) */}
-      {viewMode === 'grid' && (
-        <div className="grid-3" style={{ gap: 16 }}>
-          {filteredDepts.map((d) => {
-            const parent = d.parent_id ? deptMap.get(d.parent_id) : null;
-            const barColor = progressColor(d.actual, d.headcount_target);
-            const pct = d.headcount_target > 0 ? Math.min(100, Math.round((d.actual / d.headcount_target) * 100)) : 100;
-            const atOffice = Math.max(0, d.actual - d.on_site);
-
-            return (
-              <div
-                key={d.id}
-                onClick={() => {
-                  setSelectedDeptId(d.id);
-                  setDrawerOpen(true);
-                }}
-                style={{
-                  background: '#ffffff',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 12,
-                  overflow: 'hidden',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  boxShadow: 'var(--shadow-sm)',
-                  opacity: d.status === 'inactive' ? 0.68 : 1,
-                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-                }}
-              >
-                {/* Top Color Bar */}
-                <div style={{ height: 5, background: d.color }} />
-
-                <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
-                  {/* Tags & Title */}
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                      <span
-                        className="mono"
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: 6,
-                          background: '#f1f5f9',
-                          color: '#0f172a',
-                        }}
-                      >
-                        {d.code}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: d.cost_type === 'direct' ? '#fef3c7' : '#e0f2fe',
-                          color: d.cost_type === 'direct' ? '#92400e' : '#075985',
-                        }}
-                      >
-                        {d.cost_type === 'direct' ? 'Trực tiếp' : 'Gián tiếp'}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 500,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: '#f8fafc',
-                          border: '1px solid #e2e8f0',
-                          color: '#475569',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 3,
-                        }}
-                      >
-                        <MapPin size={10} /> {d.location}
-                      </span>
-                    </div>
-
-                    <div style={{ fontWeight: 700, fontSize: 15, color: '#0f172a' }}>{d.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                      Trực thuộc: <strong>{parent ? parent.name : 'Cấp cao nhất'}</strong>
-                      {d.childrenCount > 0 && ` • ${d.childrenCount} tổ con`}
-                    </div>
-                  </div>
-
-                  {/* Trưởng bộ phận Box */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '8px 10px',
-                      borderRadius: 9,
-                      background: '#f8fafc',
-                      border: '1px solid #f1f5f9',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 34,
-                        height: 30,
-                        borderRadius: '50%',
-                        background: `${d.color}18`,
-                        color: d.color,
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 700,
-                        fontSize: 12.5,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {getInitials(d.head)}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {d.head}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {d.headTitle}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Thanh tiến độ Định biên */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 5 }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>
-                        Định biên: <strong>{d.actual} / {d.headcount_target} người</strong>
-                      </span>
-                      <span style={{ fontWeight: 700, color: barColor }}>
-                        {d.gap > 0 ? `Thiếu ${d.gap}` : d.gap < 0 ? `Vượt ${Math.abs(d.gap)}` : 'Đủ định biên'}
-                      </span>
-                    </div>
-                    <div style={{ height: 7, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden' }}>
-                      <div style={{ width: `${pct}%`, height: '100%', background: barColor, transition: 'width 0.25s ease' }} />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Card Footer */}
-                <div
-                  style={{
-                    padding: '9px 16px',
-                    background: '#f8fafc',
-                    borderTop: '1px solid var(--border-color)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    fontSize: 11.5,
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <span>Tại chỗ: <strong>{atOffice}</strong></span>
-                    <span>Công trình: <strong style={{ color: '#b45309' }}>{d.on_site}</strong></span>
-                    <span>Tuyển: <strong style={{ color: '#4f46e5' }}>{d.vacant}</strong></span>
-                  </div>
-                  <span style={{ color: '#4f46e5', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    Chi tiết <ArrowRight size={12} />
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-          {filteredDepts.length === 0 && (
-            <div className="panel" style={{ gridColumn: '1 / -1', padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>
-              Không có bộ phận nào khớp điều kiện lọc.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* D. CHẾ ĐỘ BẢNG PHÂN CẤP (TREE TABLE) */}
-      {viewMode === 'tree' && (
-        <div className="panel">
+      {/* C. BẢNG PHÂN CẤP (TREE TABLE) */}
+      <div className="panel">
           <div className="panel-header">
             <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               Cấu trúc phân cấp 3 tầng ({treeRows.length} bộ phận hiển thị)
@@ -956,7 +732,6 @@ export default function DepartmentsMasterModule({ specData, onSuiteAction }: Pro
             </table>
           </div>
         </div>
-      )}
 
       {/* E. NGĂN CHI TIẾT TRƯỢT BÊN PHẢI (SIDE DRAWER) */}
       {drawerOpen && selectedDept && (
