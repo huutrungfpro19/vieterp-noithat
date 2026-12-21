@@ -209,7 +209,7 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
   const openEmployeeDrawer = (employee: ShiftEmployeeItem) => {
     const resolved = resolveShiftForCell(employee, referenceDate, assignments, shifts);
     setSelectedEmployee(employee);
-    setDrawerShiftCode(resolved.shiftCode);
+    setDrawerShiftCode(resolved.shiftCode || shifts[0]?.code || 'CA_HC');
     setDrawerScope('employee');
     setDrawerStart(referenceDate);
     setDrawerEnd('');
@@ -725,25 +725,45 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                       </td>
                       <td style={{ fontSize: 12.5, color: '#475569' }}>{emp.position}</td>
                       <td>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: '3px 10px',
-                            borderRadius: 8,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: isOff ? '#F8FAFC' : shObj?.bg || '#EFF6FF',
-                            color: isOff ? '#64748B' : shObj?.color || '#1D4ED8',
-                            border: `1px solid ${isOff ? '#E2E8F0' : shObj?.border || '#BFDBFE'}`,
-                          }}
-                        >
-                          {cell.shiftCode}
-                        </span>
-                        <span style={{ fontSize: 11.5, color: '#64748B', marginLeft: 8 }}>
-                          {cell.shiftName} {cell.startTime !== '—' ? `(${cell.startTime})` : ''}
-                        </span>
+                        {cell.shiftCode ? (
+                          <>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '3px 10px',
+                                borderRadius: 8,
+                                fontSize: 12,
+                                fontWeight: 700,
+                                background: isOff ? '#F8FAFC' : shObj?.bg || '#EFF6FF',
+                                color: isOff ? '#64748B' : shObj?.color || '#1D4ED8',
+                                border: `1px solid ${isOff ? '#E2E8F0' : shObj?.border || '#BFDBFE'}`,
+                              }}
+                            >
+                              {cell.shiftCode}
+                            </span>
+                            <span style={{ fontSize: 11.5, color: '#64748B', marginLeft: 8 }}>
+                              {cell.shiftName} {cell.startTime !== '—' ? `(${cell.startTime})` : ''}
+                            </span>
+                          </>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              padding: '3px 10px',
+                              borderRadius: 8,
+                              fontSize: 12,
+                              fontWeight: 600,
+                              background: '#F8FAFC',
+                              color: '#94A3B8',
+                              border: '1px dashed #CBD5E1',
+                            }}
+                          >
+                            Chưa phân ca
+                          </span>
+                        )}
                       </td>
                       <td>
                         <span

@@ -396,14 +396,25 @@ export function resolveShiftForCell(
     };
   }
 
-  // Fallback
-  const fallback = findShift(employee.defaultShiftCode || 'CA_HC');
+  // Fallback: only use employee.defaultShiftCode if explicitly set, otherwise "Chưa phân ca"
+  if (employee.defaultShiftCode) {
+    const fallback = findShift(employee.defaultShiftCode);
+    return {
+      shiftCode: fallback.code,
+      shiftName: fallback.name,
+      startTime: fallback.start,
+      tier: 1,
+      tierLabel: 'Mặc định hồ sơ NV',
+      rule: null,
+    };
+  }
+
   return {
-    shiftCode: fallback.code,
-    shiftName: fallback.name,
-    startTime: fallback.start,
-    tier: 1,
-    tierLabel: 'Mặc định hồ sơ NV',
+    shiftCode: '',
+    shiftName: 'Chưa phân ca',
+    startTime: '—',
+    tier: 0,
+    tierLabel: 'Chưa phân ca',
     rule: null,
   };
 }
@@ -442,7 +453,7 @@ export class ShiftAssignmentApiService {
       const deptId = String(e.dept_id || '');
       const deptObj = depts.find((d) => String(d.dept_id) === deptId);
       const posObj = positions.find((p) => String(p.position_id) === String(e.position_id || ''));
-      const rawShift = String(e.shift_code || 'CA_HC').replace('-', '_');
+      const rawShift = e.shift_code ? String(e.shift_code).trim().replace('-', '_') : '';
       const td = terminations.find(
         (t) =>
           String(t.emp_code || '').trim().toUpperCase() === empCode.trim().toUpperCase() &&
