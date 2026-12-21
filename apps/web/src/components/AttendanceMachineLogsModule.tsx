@@ -1242,27 +1242,6 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
 
             <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <label style={{ ...labelStyle, marginBottom: 0 }}>Link Google Sheet từ Server Biotime</label>
-                  <a
-                    href={biotimeSheetUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ fontSize: 11.5, color: '#4F46E5', textDecoration: 'none', fontWeight: 600 }}
-                  >
-                    Mở file Google Sheet ↗
-                  </a>
-                </div>
-                <input
-                  type="url"
-                  value={biotimeSheetUrl}
-                  onChange={(e) => setBiotimeSheetUrl(e.target.value)}
-                  placeholder="https://docs.google.com/spreadsheets/d/..."
-                  style={{ ...inputStyle, fontFamily: 'monospace', fontSize: 11.5 }}
-                />
-              </div>
-
-              <div>
                 <label style={labelStyle}>Chọn máy chấm công trên Biotime</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   {[
