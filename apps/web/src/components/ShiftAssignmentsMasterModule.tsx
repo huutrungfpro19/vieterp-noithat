@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Edit3,
   Layers,
   Plus,
   Search,
@@ -108,8 +109,9 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
   const [drawerEnd, setDrawerEnd] = useState('');
   const [drawerNote, setDrawerNote] = useState('');
 
-  // Add Modal state
+  // Add / Edit Modal state
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [mScope, setMScope] = useState<ShiftAssignmentScope>('department');
   const [mTarget, setMTarget] = useState('');
   const [mShiftCode, setMShiftCode] = useState('CA_HC');
@@ -257,12 +259,24 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
   };
 
   const openNewModal = () => {
+    setEditingRuleId(null);
     setMScope('department');
     setMTarget(deptOptions[0]?.id || '');
     setMShiftCode(shifts[0]?.code || 'CA_HC');
     setMStartDate(toIsoDate(weekDays[0].date));
     setMEndDate('');
     setMNote('');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (rule: ShiftAssignmentRecord) => {
+    setEditingRuleId(rule.id);
+    setMScope(rule.scope);
+    setMTarget(rule.target);
+    setMShiftCode(rule.shiftCode);
+    setMStartDate(rule.startDate);
+    setMEndDate(rule.endDate || '');
+    setMNote(rule.note || '');
     setModalOpen(true);
   };
 
@@ -282,21 +296,28 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
         const emp = employees.find((x) => x.empCode === mTarget);
         targetLabel = emp ? `${emp.fullName} (${emp.empCode})` : mTarget;
       }
-      const created = await ShiftAssignmentApiService.create(
-        {
-          scope: mScope,
-          target: mTarget,
-          targetLabel,
-          shiftCode: mShiftCode,
-          startDate: mStartDate,
-          endDate: mEndDate.trim() ? mEndDate.trim() : null,
-          note: mNote.trim(),
-        },
-        onSuiteAction,
-      );
-      setAssignments((prev) => [created, ...prev]);
-      showToast(`Đã lưu quy tắc phân ca ${mShiftCode} cho ${targetLabel}`);
+      const payload = {
+        scope: mScope,
+        target: mTarget,
+        targetLabel,
+        shiftCode: mShiftCode,
+        startDate: mStartDate,
+        endDate: mEndDate.trim() ? mEndDate.trim() : null,
+        note: mNote.trim(),
+      };
+      if (editingRuleId) {
+        await ShiftAssignmentApiService.update(editingRuleId, payload, onSuiteAction);
+        setAssignments((prev) =>
+          prev.map((a) => (a.id === editingRuleId ? { ...a, ...payload } : a)),
+        );
+        showToast(`Đã cập nhật quy tắc phân ca ${mShiftCode} cho ${targetLabel}`);
+      } else {
+        const created = await ShiftAssignmentApiService.create(payload, onSuiteAction);
+        setAssignments((prev) => [created, ...prev]);
+        showToast(`Đã lưu quy tắc phân ca ${mShiftCode} cho ${targetLabel}`);
+      }
       setModalOpen(false);
+      setEditingRuleId(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Lỗi lưu phân ca', 'error');
     } finally {
@@ -842,21 +863,35 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                       </td>
                       <td style={{ fontSize: 12.5, color: '#475569' }}>{rule.note || '—'}</td>
                       <td>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(rule)}
-                          className="btn btn-secondary btn-sm"
-                          style={{
-                            color: '#BE123C',
-                            background: '#FFF1F2',
-                            borderColor: '#FECDD3',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                        >
-                          <Trash2 size={12} /> Xóa
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(rule)}
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Edit3 size={12} /> Sửa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(rule)}
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              color: '#BE123C',
+                              background: '#FFF1F2',
+                              borderColor: '#FECDD3',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Trash2 size={12} /> Xóa
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1097,7 +1132,7 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
               }}
             >
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                Thiết lập phân ca mới (3 tầng ưu tiên)
+                {editingRuleId ? 'Chỉnh sửa quy tắc phân ca' : 'Thiết lập phân ca mới (3 tầng ưu tiên)'}
               </h3>
               <button
                 type="button"
