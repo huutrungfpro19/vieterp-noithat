@@ -15,7 +15,8 @@ import {
   Fingerprint,
   FileCheck2,
   Edit3,
-  Trash2,
+  Archive,
+  RotateCcw,
   Briefcase,
   Building2,
   Clock,
@@ -46,6 +47,7 @@ import {
 interface Props {
   specData: HrSpecData;
   onSuiteAction: SuiteActionFn;
+  mode?: 'active' | 'archived';
 }
 
 type ViewMode = 'table' | 'report17' | 'alerts';
@@ -72,19 +74,26 @@ function fmtDmy(iso?: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
-export default function EmployeesMasterModule({ specData, onSuiteAction }: Props) {
+export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 'active' }: Props) {
+  const isArchivedView = mode === 'archived';
   const api = useMemo(() => new EmployeeApiService({ specData, suiteAction: onSuiteAction }), [specData, onSuiteAction]);
 
-  const [employees, setEmployees] = useState<EmployeeRecord[]>(() => [...MOCK_EMPLOYEES]);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>(() =>
+    isArchivedView ? [] : [...MOCK_EMPLOYEES],
+  );
   useEffect(() => {
     let mounted = true;
     api.list().then((rows) => {
-      if (mounted && rows.length > 0) setEmployees(rows);
+      if (!mounted) return;
+      const filtered = isArchivedView
+        ? rows.filter((e) => e.status === 'inactive')
+        : rows.filter((e) => e.status !== 'inactive');
+      setEmployees(filtered);
     });
     return () => {
       mounted = false;
     };
-  }, [api]);
+  }, [api, isArchivedView]);
 
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [searchTerm, setSearchTerm] = useState('');
@@ -710,17 +719,29 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     const target = deleteTarget;
-    // Phản hồi tức thì (Optimistic UI): đóng modal, xóa khỏi danh sách & hiện toast ngay lập tức
+    const restoring = isArchivedView;
+    const nextStatus = restoring ? 'ACTIVE' : 'RESIGNED';
+    const nextLocalStatus: EmployeeStatus = restoring ? 'active' : 'inactive';
     setDeleteTarget(null);
     if (selectedId === target.id) setSelectedId(null);
     setEmployees((prev) => prev.filter((it) => it.id !== target.id));
-    showToast(`Đã xóa hồ sơ ${target.name}`);
+    showToast(
+      restoring
+        ? `Đã khôi phục hồ sơ ${target.name} về mục 2.1 Hồ sơ Nhân viên`
+        : `Đã lưu trữ hồ sơ ${target.name} vào mục 2.5 Hồ sơ lưu trữ`,
+    );
     try {
-      await api.remove(target.id, target.name);
+      await onSuiteAction(
+        { action: 'UPDATE_EMPLOYEE_PROFILE', empId: target.id, status: nextStatus },
+        restoring
+          ? `Khôi phục hồ sơ ${target.name}`
+          : `Lưu trữ hồ sơ nghỉ việc ${target.name}`,
+      );
     } catch (err) {
-      // Khôi phục lại nếu API báo lỗi
-      setEmployees((prev) => (prev.some((it) => it.id === target.id) ? prev : [...prev, target]));
-      showToast(err instanceof Error ? err.message : 'Không thể xóa hồ sơ trên máy chủ', 'error');
+      setEmployees((prev) =>
+        prev.some((it) => it.id === target.id) ? prev : [...prev, { ...target, status: nextLocalStatus }],
+      );
+      showToast(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái hồ sơ', 'error');
     }
   };
 
@@ -810,10 +831,12 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
           </div>
           <div>
             <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0F172A', lineHeight: 1.25 }}>
-              2.1 Quản lý Hồ sơ Nhân viên
+              {isArchivedView ? '2.5 Hồ sơ Lưu trữ (Nhân viên nghỉ việc)' : '2.1 Quản lý Hồ sơ Nhân viên'}
             </div>
             <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>
-              {stats.total} hồ sơ • {stats.active} chính thức • {stats.probation} thử việc
+              {isArchivedView
+                ? `${stats.total} hồ sơ lưu trữ`
+                : `${stats.total} hồ sơ • ${stats.active} chính thức • ${stats.probation} thử việc`}
             </div>
           </div>
         </div>
@@ -957,27 +980,29 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={openAddModal}
-            style={{
-              height: 30,
-              padding: '0 12px',
-              borderRadius: 7,
-              border: 'none',
-              background: '#2563EB',
-              color: '#FFFFFF',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-            }}
-          >
-            <Plus size={14} />
-            <span>Thêm nhân viên</span>
-          </button>
+          {!isArchivedView && (
+            <button
+              type="button"
+              onClick={openAddModal}
+              style={{
+                height: 30,
+                padding: '0 12px',
+                borderRadius: 7,
+                border: 'none',
+                background: '#2563EB',
+                color: '#FFFFFF',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <Plus size={14} />
+              <span>Thêm nhân viên</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1960,9 +1985,30 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
               <button
                 type="button"
                 onClick={() => setDeleteTarget(selectedEmployee)}
-                style={{ height: 34, padding: '0 12px', borderRadius: 8, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                style={{
+                  height: 34,
+                  padding: '0 12px',
+                  borderRadius: 8,
+                  border: isArchivedView ? '1px solid #A7F3D0' : '1px solid #FDE68A',
+                  background: isArchivedView ? '#ECFDF5' : '#FFFBEB',
+                  color: isArchivedView ? '#047857' : '#B45309',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
               >
-                <Trash2 size={14} /> Xóa
+                {isArchivedView ? (
+                  <>
+                    <RotateCcw size={14} /> Khôi phục hồ sơ
+                  </>
+                ) : (
+                  <>
+                    <Archive size={14} /> Lưu trữ (Nghỉ việc)
+                  </>
+                )}
               </button>
               <button
                 type="button"
@@ -2353,23 +2399,48 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
         </div>
       )}
 
-      {/* Delete Modal */}
+      {/* Archive / Restore Confirmation Modal */}
       {deleteTarget && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setDeleteTarget(null); }}
         >
-          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 400, background: '#FFFFFF', borderRadius: 14, padding: 18 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Xác nhận xóa hồ sơ</div>
-            <div style={{ fontSize: 13, color: '#475569', marginBottom: 16 }}>
-              Bạn có chắc muốn xóa hồ sơ <strong>{deleteTarget.code} — {deleteTarget.name}</strong> không?
+          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: '#FFFFFF', borderRadius: 14, padding: 18 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+              {isArchivedView ? 'Khôi phục hồ sơ nhân viên' : 'Lưu trữ hồ sơ nhân viên nghỉ việc'}
+            </div>
+            <div style={{ fontSize: 13, color: '#475569', marginBottom: 16, lineHeight: 1.5 }}>
+              {isArchivedView ? (
+                <>
+                  Bạn có muốn khôi phục hồ sơ <strong>{deleteTarget.code} — {deleteTarget.name}</strong> về trạng thái đang làm việc tại mục <b>2.1 Hồ sơ Nhân viên</b>?
+                </>
+              ) : (
+                <>
+                  Hồ sơ <strong>{deleteTarget.code} — {deleteTarget.name}</strong> sẽ chuyển sang trạng thái <b>Nghỉ việc</b> và được lưu tại mục <b>2.5 Hồ sơ lưu trữ</b> (vẫn giữ nguyên lịch sử chấm công, hợp đồng và lương).
+                </>
+              )}
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" onClick={() => setDeleteTarget(null)} style={{ height: 34, padding: '0 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
                 Hủy
               </button>
-              <button type="button" disabled={saving} onClick={handleConfirmDelete} style={{ height: 34, padding: '0 14px', borderRadius: 8, border: 'none', background: '#DC2626', color: '#FFFFFF', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                Xác nhận xóa
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleConfirmDelete}
+                style={{
+                  height: 34,
+                  padding: '0 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: isArchivedView ? '#059669' : '#D97706',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {isArchivedView ? 'Xác nhận khôi phục' : 'Xác nhận lưu trữ'}
               </button>
             </div>
           </div>

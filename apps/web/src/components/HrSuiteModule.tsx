@@ -79,6 +79,7 @@ export type HrSubKey =
   | '02_hop_dong'
   | '02_quyet_dinh'
   | '02_thoi_viec'
+  | '02_luu_tru'
   | '03_cham_cong'
   | '03_don_tu'
   | '03_phan_ca'
@@ -1039,6 +1040,11 @@ export default function HrSuiteModule({ activeSub, specData, onSuiteAction, onNa
       {/* 02_THOI_VIEC: ĐƠN THÔI VIỆC */}
       {activeSub === '02_thoi_viec' && (
         <TerminationDecisionsMasterModule specData={specData} onSuiteAction={onSuiteAction} />
+      )}
+
+      {/* 02_LUU_TRU: HỒ SƠ LƯU TRỮ (NGHỈ VIỆC) */}
+      {activeSub === '02_luu_tru' && (
+        <EmployeesMasterModule specData={specData} onSuiteAction={onSuiteAction} mode="archived" />
       )}
 
       {/* 03_CHAM_CONG: CA & CHOT CONG THANG */}

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Archive,
   Award,
   Bell,
   Boxes,
@@ -52,6 +53,7 @@ const HR_SUB_LABELS: Record<HrSubKey, string> = {
   '02_hop_dong': '02. Nhân sự • 2.2 Hợp đồng',
   '02_quyet_dinh': '02. Nhân sự • 2.3 Quyết định',
   '02_thoi_viec': '02. Nhân sự • 2.4 Đơn thôi việc',
+  '02_luu_tru': '02. Nhân sự • 2.5 Hồ sơ lưu trữ',
   '03_cham_cong': '03. Chấm công • Ca & Công tháng',
   '03_don_tu': '03. Chấm công • Đơn từ',
   '03_phan_ca': '03. Chấm công • 3.1 Phân ca - Lịch Phân Ca',
@@ -1148,7 +1150,9 @@ export default function ErpApp() {
                       <span className="module-subnav-left">
                         <Users size={15} /> <NumLabel text="2.1 Hồ sơ Nhân viên" />
                       </span>
-                      <span className="badge badge-info">{hrSuite.employees.length}</span>
+                      <span className="badge badge-info">
+                        {hrSuite.employees.filter((e) => (e.status || '').toUpperCase() !== 'RESIGNED').length}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -1180,6 +1184,18 @@ export default function ErpApp() {
                       </span>
                       <span className="badge badge-warning">
                         {hrSuite.attRequests.filter((r) => r.request_type === 'THOI_VIEC').length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`module-subnav-item ${hrSub === '02_luu_tru' ? 'active' : ''}`}
+                      onClick={() => selectHrSub('02_luu_tru')}
+                    >
+                      <span className="module-subnav-left">
+                        <Archive size={15} /> <NumLabel text="2.5 Hồ sơ lưu trữ" />
+                      </span>
+                      <span className="badge badge-info">
+                        {hrSuite.employees.filter((e) => (e.status || '').toUpperCase() === 'RESIGNED').length}
                       </span>
                     </button>
                   </>

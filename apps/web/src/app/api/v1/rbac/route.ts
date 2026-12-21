@@ -29,6 +29,7 @@ const AUTO_SCAN_REGISTRY: {
       { feature_key: '02_hop_dong', feature_name: '2.2 Hợp đồng Lao động', sort_order: 2 },
       { feature_key: '02_quyet_dinh', feature_name: '2.3 Quyết định nhân sự', sort_order: 3 },
       { feature_key: '02_thoi_viec', feature_name: '2.4 Đơn thôi việc', sort_order: 4 },
+      { feature_key: '02_luu_tru', feature_name: '2.5 Hồ sơ lưu trữ', sort_order: 5 },
     ],
   },
   {
