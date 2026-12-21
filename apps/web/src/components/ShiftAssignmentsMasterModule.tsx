@@ -5,8 +5,6 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Edit3,
   Layers,
@@ -21,12 +19,10 @@ import {
 import type { HrSpecData } from '@/components/HrSuiteModule';
 import type { SuiteActionFn } from '@/lib/orgApiService';
 import {
-  resolveShiftForCell,
   SCOPE_META,
   type ShiftAssignmentRecord,
   type ShiftAssignmentScope,
   ShiftAssignmentApiService,
-  type ShiftEmployeeItem,
 } from '@/lib/shiftAssignmentApiService';
 
 interface Props {
@@ -34,34 +30,11 @@ interface Props {
   onSuiteAction?: SuiteActionFn;
 }
 
-type ViewMode = 'matrix' | 'rules';
-
-interface SelectedCellState {
-  employee: ShiftEmployeeItem;
-  dateStr: string;
-  dayLabel: string;
-}
-
-const WEEKDAY_NAMES = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-
-function getMondayOfWeek(baseDate: Date): Date {
-  const d = new Date(baseDate);
-  d.setHours(0, 0, 0, 0);
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  return d;
-}
-
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
-}
-
-function toDisplayDDMM(d: Date): string {
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 const inputStyle: React.CSSProperties = {
@@ -95,19 +68,9 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     setAssignments(ShiftAssignmentApiService.listAssignments(specData));
   }, [specData]);
 
-  const [weekMonday, setWeekMonday] = useState<Date>(() => getMondayOfWeek(new Date()));
-  const [viewMode, setViewMode] = useState<ViewMode>('matrix');
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
   const [shiftFilter, setShiftFilter] = useState('all');
-
-  // Drawer state (when clicking a matrix cell)
-  const [selectedCell, setSelectedCell] = useState<SelectedCellState | null>(null);
-  const [drawerShiftCode, setDrawerShiftCode] = useState('CA_HC');
-  const [drawerScope, setDrawerScope] = useState<'exception' | 'employee'>('exception');
-  const [drawerStart, setDrawerStart] = useState('');
-  const [drawerEnd, setDrawerEnd] = useState('');
-  const [drawerNote, setDrawerNote] = useState('');
 
   // Add / Edit Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -130,25 +93,6 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     setTimeout(() => setToast(null), 3200);
   };
 
-  const weekDays = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(weekMonday);
-      d.setDate(weekMonday.getDate() + i);
-      return {
-        date: d,
-        iso: toIsoDate(d),
-        ddmm: toDisplayDDMM(d),
-        weekday: WEEKDAY_NAMES[i],
-      };
-    });
-  }, [weekMonday]);
-
-  const weekLabel = useMemo(() => {
-    const start = weekDays[0];
-    const end = weekDays[6];
-    return `Tuần ${start.ddmm} – ${end.ddmm}/${end.date.getFullYear()}`;
-  }, [weekDays]);
-
   const deptOptions = useMemo(() => {
     const map = new Map<string, string>();
     const rawDepts = (specData?.departments as Array<Record<string, unknown>> | undefined) ?? [];
@@ -160,24 +104,6 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     });
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [specData, employees]);
-
-  const filteredEmployees = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return employees.filter((emp) => {
-      if (deptFilter !== 'all' && emp.deptId !== deptFilter) return false;
-      if (q) {
-        const hay = `${emp.empCode} ${emp.fullName} ${emp.position} ${emp.deptName}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (shiftFilter !== 'all') {
-        const hasShiftInWeek = weekDays.some(
-          (wd) => resolveShiftForCell(emp, wd.iso, assignments, shifts).shiftCode === shiftFilter,
-        );
-        if (!hasShiftInWeek) return false;
-      }
-      return true;
-    });
-  }, [employees, deptFilter, search, shiftFilter, weekDays, assignments, shifts]);
 
   const filteredAssignments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -210,60 +136,12 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     };
   }, [assignments, employees]);
 
-  const openCellDrawer = (employee: ShiftEmployeeItem, dateStr: string, dayLabel: string) => {
-    const resolved = resolveShiftForCell(employee, dateStr, assignments, shifts);
-    setSelectedCell({ employee, dateStr, dayLabel });
-    setDrawerShiftCode(resolved.shiftCode);
-    setDrawerScope('exception');
-    setDrawerStart(dateStr);
-    setDrawerEnd(dateStr);
-    setDrawerNote('');
-  };
-
-  const handleApplyDrawerShift = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCell) return;
-    if (!drawerStart) {
-      showToast('Vui lòng chọn ngày bắt đầu áp dụng', 'error');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const targetLabel = `${selectedCell.employee.fullName} (${selectedCell.employee.empCode})`;
-      const created = await ShiftAssignmentApiService.create(
-        {
-          scope: drawerScope,
-          target: selectedCell.employee.empCode,
-          targetLabel,
-          shiftCode: drawerShiftCode,
-          startDate: drawerStart,
-          endDate: drawerEnd.trim() ? drawerEnd.trim() : null,
-          note:
-            drawerNote.trim() ||
-            (drawerScope === 'exception'
-              ? `Điều chỉnh nhanh ngày ${drawerStart}`
-              : `Phân ca riêng cho ${selectedCell.employee.fullName}`),
-        },
-        onSuiteAction,
-      );
-      setAssignments((prev) => [created, ...prev]);
-      showToast(
-        `Đã áp dụng ca ${drawerShiftCode} (${SCOPE_META[drawerScope].short}) cho ${selectedCell.employee.fullName}`,
-      );
-      setSelectedCell(null);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Lỗi áp dụng phân ca', 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const openNewModal = () => {
     setEditingRuleId(null);
     setMScope('department');
     setMTarget(deptOptions[0]?.id || '');
     setMShiftCode(shifts[0]?.code || 'CA_HC');
-    setMStartDate(toIsoDate(weekDays[0].date));
+    setMStartDate(toIsoDate(new Date()));
     setMEndDate('');
     setMNote('');
     setModalOpen(true);
@@ -348,18 +226,6 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
       showToast('Không thể copy vào clipboard', 'error');
     }
   };
-
-  const shiftWeek = (daysDelta: number) => {
-    setWeekMonday((prev) => {
-      const next = new Date(prev);
-      next.setDate(prev.getDate() + daysDelta);
-      return next;
-    });
-  };
-
-  const currentCellResolved = selectedCell
-    ? resolveShiftForCell(selectedCell.employee, selectedCell.dateStr, assignments, shifts)
-    : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'relative' }}>
@@ -508,52 +374,6 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
             ))}
           </select>
 
-          {/* View Switcher */}
-          <div
-            style={{
-              display: 'inline-flex',
-              background: '#F1F5F9',
-              padding: 3,
-              borderRadius: 8,
-              border: '1px solid #E2E8F0',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('matrix')}
-              style={{
-                padding: '5px 10px',
-                borderRadius: 6,
-                border: 'none',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: 'pointer',
-                background: viewMode === 'matrix' ? '#FFFFFF' : 'transparent',
-                color: viewMode === 'matrix' ? '#4F46E5' : '#475569',
-                boxShadow: viewMode === 'matrix' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-              }}
-            >
-              Lịch phân ca tuần
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('rules')}
-              style={{
-                padding: '5px 10px',
-                borderRadius: 6,
-                border: 'none',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: 'pointer',
-                background: viewMode === 'rules' ? '#FFFFFF' : 'transparent',
-                color: viewMode === 'rules' ? '#4F46E5' : '#475569',
-                boxShadow: viewMode === 'rules' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-              }}
-            >
-              Quy tắc 3 tầng
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={openNewModal}
@@ -576,15 +396,15 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
         <div className="panel" style={{ padding: '14px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
-              Nhân sự có lịch tuần
+              Tổng nhân sự
             </span>
             <Users size={16} color="#4F46E5" />
           </div>
           <div style={{ marginTop: 8, display: 'flex', alignItems: 'baseline', gap: 8 }}>
             <span style={{ fontSize: 24, fontWeight: 700, color: '#0F172A' }}>
-              {filteredEmployees.length}
+              {stats.totalEmployees}
             </span>
-            <span style={{ fontSize: 12, color: '#64748B' }}>/{stats.totalEmployees} nhân sự</span>
+            <span style={{ fontSize: 12, color: '#64748B' }}>nhân sự</span>
           </div>
         </div>
 
@@ -628,166 +448,8 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
         </div>
       </div>
 
-      {/* View 1: Weekly Shift Matrix */}
-      {viewMode === 'matrix' && (
-        <div className="panel" style={{ overflow: 'hidden' }}>
-          {/* Week Navigation + Tier Legend */}
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              padding: '12px 16px',
-              borderBottom: '1px solid #E2E8F0',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => shiftWeek(-7)}
-                className="btn btn-secondary btn-sm"
-                title="Tuần trước"
-                style={{ padding: '5px 8px' }}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', minWidth: 195, textAlign: 'center' }}>
-                {weekLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => shiftWeek(7)}
-                className="btn btn-secondary btn-sm"
-                title="Tuần sau"
-                style={{ padding: '5px 8px' }}
-              >
-                <ChevronRight size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setWeekMonday(getMondayOfWeek(new Date()))}
-                className="btn btn-secondary btn-sm"
-                style={{ fontSize: 11.5 }}
-              >
-                Tuần này
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#475569' }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#64748B' }} />
-                T1: Bộ phận
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#6D28D9', fontWeight: 600 }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#7C3AED' }} />
-                T2: Nhân viên
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#B91C1C', fontWeight: 600 }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#DC2626' }} />
-                T3: Đặc biệt
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyJson}
-                className="btn btn-secondary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5 }}
-              >
-                <Copy size={12} /> Copy JSON (NocoBase)
-              </button>
-            </div>
-          </div>
-
-          <div className="table-wrap">
-            <table className="erp-table" style={{ minWidth: 920 }}>
-              <thead>
-                <tr>
-                  <th style={{ minWidth: 200 }}>Nhân sự &amp; Bộ phận</th>
-                  {weekDays.map((wd) => (
-                    <th key={wd.iso} style={{ textAlign: 'center', minWidth: 100 }}>
-                      <div>{wd.weekday}</div>
-                      <div style={{ fontSize: 11, fontWeight: 500, color: '#64748B' }}>{wd.ddmm}</div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredEmployees.map((emp) => (
-                  <tr key={emp.empCode}>
-                    <td>
-                      <div style={{ fontWeight: 600, color: '#0F172A' }}>{emp.fullName}</div>
-                      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-                        <span className="mono">{emp.empCode}</span> • {emp.deptName}
-                      </div>
-                    </td>
-                    {weekDays.map((wd) => {
-                      const cell = resolveShiftForCell(emp, wd.iso, assignments, shifts);
-                      const shObj = shifts.find((s) => s.code === cell.shiftCode);
-                      const isOff = cell.shiftCode === 'OFF';
-                      const bg = isOff ? '#F8FAFC' : shObj?.bg || '#EFF6FF';
-                      const color = isOff ? '#64748B' : shObj?.color || '#1D4ED8';
-                      const border = isOff ? '#E2E8F0' : shObj?.border || '#BFDBFE';
-                      const dotColor =
-                        cell.tier === 3 ? '#DC2626' : cell.tier === 2 ? '#7C3AED' : null;
-
-                      return (
-                        <td
-                          key={wd.iso}
-                          onClick={() => openCellDrawer(emp, wd.iso, `${wd.weekday} (${wd.ddmm})`)}
-                          style={{ padding: 6, textAlign: 'center', cursor: 'pointer' }}
-                          title={`${cell.shiftName} (${cell.tierLabel}) — Click để điều chỉnh nhanh`}
-                        >
-                          <div
-                            style={{
-                              position: 'relative',
-                              padding: '6px 6px',
-                              borderRadius: 8,
-                              background: bg,
-                              color,
-                              border: `1px solid ${border}`,
-                              transition: 'transform 0.1s',
-                            }}
-                          >
-                            {dotColor && (
-                              <span
-                                style={{
-                                  position: 'absolute',
-                                  top: 4,
-                                  right: 4,
-                                  width: 7,
-                                  height: 7,
-                                  borderRadius: '50%',
-                                  background: dotColor,
-                                }}
-                              />
-                            )}
-                            <div style={{ fontSize: 11.5, fontWeight: 700 }}>{cell.shiftCode}</div>
-                            <div style={{ fontSize: 10.5, opacity: 0.85, marginTop: 1 }}>
-                              {cell.startTime}
-                            </div>
-                          </div>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-                {filteredEmployees.length === 0 && (
-                  <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', color: '#94A3B8', padding: 28 }}>
-                      Không có nhân sự phù hợp bộ lọc.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* View 2: 3-Tier Rules Table */}
-      {viewMode === 'rules' && (
-        <div className="panel" style={{ overflow: 'hidden' }}>
+      {/* 3-Tier Rules Table */}
+      <div className="panel" style={{ overflow: 'hidden' }}>
           <div
             className="panel-header"
             style={{
@@ -907,194 +569,6 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
             </table>
           </div>
         </div>
-      )}
-
-      {/* Right Detail Drawer (Quick Shift Adjustment) */}
-      {selectedCell && currentCellResolved && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 900,
-            display: 'flex',
-            justifyContent: 'flex-end',
-            background: 'rgba(15, 23, 42, 0.35)',
-          }}
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedCell(null); }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 460,
-              height: '100%',
-              background: '#FFFFFF',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: '-10px 0 30px rgba(15, 23, 42, 0.15)',
-            }}
-          >
-            <div
-              style={{
-                padding: '16px 20px',
-                borderBottom: '1px solid #E2E8F0',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#4F46E5' }}>
-                  ĐIỀU CHỈNH CA NHANH • {selectedCell.dayLabel}
-                </div>
-                <h2 style={{ margin: '4px 0 2px', fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
-                  {selectedCell.employee.fullName}
-                </h2>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  {selectedCell.employee.empCode} • {selectedCell.employee.deptName}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCell(null)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: '#64748B',
-                  padding: 4,
-                }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleApplyDrawerShift}
-              style={{
-                flex: 1,
-                overflowY: 'auto',
-                padding: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 16,
-              }}
-            >
-              {/* Current Resolved Shift Card */}
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 10,
-                  border: '1px solid #E2E8F0',
-                  background: '#F8FAFC',
-                }}
-              >
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>
-                  Ca hiệu lực hiện tại ({selectedCell.dateStr})
-                </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                      {currentCellResolved.shiftCode}
-                    </span>
-                    <span style={{ fontSize: 12.5, color: '#475569', marginLeft: 8 }}>
-                      {currentCellResolved.shiftName} ({currentCellResolved.startTime})
-                    </span>
-                  </div>
-                </div>
-                <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: 600, color: '#4F46E5' }}>
-                  Nguồn: {currentCellResolved.tierLabel}
-                </div>
-                {currentCellResolved.rule?.note && (
-                  <div style={{ marginTop: 4, fontSize: 11.5, color: '#64748B' }}>
-                    Ghi chú: {currentCellResolved.rule.note}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label style={labelStyle}>Chọn Ca làm việc mới (từ Danh mục Ca) *</label>
-                <select
-                  value={drawerShiftCode}
-                  onChange={(e) => setDrawerShiftCode(e.target.value)}
-                  style={inputStyle}
-                >
-                  {shifts.map((sh) => (
-                    <option key={sh.code} value={sh.code}>
-                      {sh.code} — {sh.name} ({sh.start} – {sh.end})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Phạm vi ưu tiên ghi đè *</label>
-                <select
-                  value={drawerScope}
-                  onChange={(e) => setDrawerScope(e.target.value as 'exception' | 'employee')}
-                  style={inputStyle}
-                >
-                  <option value="exception">Tầng 3 — Trường hợp đặc biệt (Theo ngày/đợt)</option>
-                  <option value="employee">Tầng 2 — Gắn riêng Nhân viên (Ghi đè Bộ phận)</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={labelStyle}>Từ ngày *</label>
-                  <input
-                    type="date"
-                    required
-                    value={drawerStart}
-                    onChange={(e) => setDrawerStart(e.target.value)}
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Đến ngày (trống = lâu dài)</label>
-                  <input
-                    type="date"
-                    value={drawerEnd}
-                    onChange={(e) => setDrawerEnd(e.target.value)}
-                    style={inputStyle}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Lý do / Ghi chú phân ca</label>
-                <textarea
-                  rows={3}
-                  value={drawerNote}
-                  onChange={(e) => setDrawerNote(e.target.value)}
-                  placeholder="VD: Tăng ca gấp đơn hàng CNC, Nghỉ bù công trình..."
-                  style={inputStyle}
-                />
-              </div>
-
-              <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCell(null)}
-                  className="btn btn-secondary btn-sm"
-                >
-                  Đóng
-                </button>
-                <button type="submit" disabled={submitting} className="btn btn-primary btn-sm">
-                  Áp dụng phân ca
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Modal: + Phân ca mới */}
       {modalOpen && (
