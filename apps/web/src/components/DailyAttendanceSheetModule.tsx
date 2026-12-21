@@ -66,15 +66,19 @@ const tdBase: React.CSSProperties = {
   textAlign: 'center',
 };
 
+function getTodayVnDate(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
+
 export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: Props) {
   // Filters
-  const [selectedDate, setSelectedDate] = useState('2026-12-10');
+  const [selectedDate, setSelectedDate] = useState(() => getTodayVnDate());
   const [deptFilter, setDeptFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // all | valid | error | late_early | overtime
   const [search, setSearch] = useState('');
 
   const [rows, setRows] = useState<DailyAttendanceRow[]>(() =>
-    DailyAttendanceApiService.getDailySheet({ date: '2026-12-10' }, specData),
+    DailyAttendanceApiService.getDailySheet({ date: getTodayVnDate() }, specData),
   );
 
   useEffect(() => {
