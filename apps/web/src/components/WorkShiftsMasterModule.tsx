@@ -83,6 +83,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
     graceEarly: number;
     otStartAfter: number;
     mealAllowanceK: number;
+    depts: string[];
     note: string;
   } | null>(null);
 
@@ -183,6 +184,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       graceEarly: 5,
       otStartAfter: 30,
       mealAllowanceK: 35,
+      depts: [],
       note: '',
     });
   };
@@ -223,6 +225,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       graceEarly: s.graceEarly,
       otStartAfter: s.otStartAfter,
       mealAllowanceK: s.mealAllowanceK,
+      depts: Array.isArray(s.depts) ? [...s.depts] : [],
       note: s.note,
     });
   };
@@ -264,17 +267,12 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       graceEarly: editModal.graceEarly,
       otStartAfter: editModal.otStartAfter,
       mealAllowanceK: editModal.mealAllowanceK,
+      depts: editModal.depts,
       note: editModal.note,
     };
     try {
       if (editModal.mode === 'create') {
-        await WorkShiftApiService.create(
-          {
-            ...payload,
-            depts: [],
-          },
-          onSuiteAction,
-        );
+        await WorkShiftApiService.create(payload, onSuiteAction);
         showToast(`Đã thêm ca làm việc ${editModal.code} thành công.`, 'success');
       } else if (editModal.shiftId) {
         await WorkShiftApiService.update(
@@ -1151,6 +1149,91 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
                       ))}
                     </select>
                   </div>
+                </div>
+
+                {/* Bộ phận áp dụng */}
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {(() => {
+                    const deptOptions = Array.from(
+                      new Set([
+                        ...(specData.departments || [])
+                          .filter((d) => d.status !== 'INACTIVE' && d.dept_name)
+                          .map((d) => d.dept_name),
+                        ...editModal.depts,
+                      ]),
+                    );
+                    const toggleDept = (name: string) => {
+                      const exists = editModal.depts.includes(name);
+                      setEditModal({
+                        ...editModal,
+                        depts: exists
+                          ? editModal.depts.filter((d) => d !== name)
+                          : [...editModal.depts, name],
+                      });
+                    };
+                    return (
+                      <>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                            Bộ phận áp dụng ({editModal.depts.length}/{deptOptions.length})
+                          </span>
+                          {deptOptions.length > 0 && (
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <button
+                                type="button"
+                                onClick={() => setEditModal({ ...editModal, depts: deptOptions })}
+                                style={{ border: 'none', background: 'transparent', color: '#4f46e5', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                              >
+                                Chọn tất cả
+                              </button>
+                              {editModal.depts.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditModal({ ...editModal, depts: [] })}
+                                  style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                                >
+                                  Bỏ chọn
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {deptOptions.length > 0 ? (
+                            deptOptions.map((deptName) => {
+                              const selected = editModal.depts.includes(deptName);
+                              return (
+                                <button
+                                  key={deptName}
+                                  type="button"
+                                  onClick={() => toggleDept(deptName)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    cursor: 'pointer',
+                                    border: selected ? '1px solid #818cf8' : '1px solid #cbd5e1',
+                                    background: selected ? '#eef2ff' : '#ffffff',
+                                    color: selected ? '#3730a3' : '#475569',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  {selected ? <Check size={12} /> : <Building2 size={11} />}
+                                  <span>{deptName}</span>
+                                </button>
+                              );
+                            })
+                          ) : (
+                            <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Chưa có danh sách bộ phận.</span>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Diễn giải + Ca không nghỉ giữa giờ */}
