@@ -463,9 +463,12 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
     setModalOpen(true);
   };
 
-  const openEditModal = (emp: EmployeeRecord) => {
+  const openEditModal = (
+    emp: EmployeeRecord,
+    initialTab: ModalTab = 'personal',
+  ) => {
     setEditingEmp(emp);
-    setModalTab('personal');
+    setModalTab(initialTab);
     setFCode(emp.code);
     setFName(emp.name);
     setFPhone(emp.phone);
@@ -1871,7 +1874,27 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
                       <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 3 }}>{selectedEmployee.device}</div>
                     </div>
                     <div style={{ background: selectedEmployee.attCode ? '#F5F3FF' : '#FEF2F2', border: '1px solid #E2E8F0', borderRadius: 9, padding: 10 }}>
-                      <div style={{ fontSize: 11, color: '#64748B' }}>Mã máy chấm công (`att_code`)</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <div style={{ fontSize: 11, color: '#64748B' }}>Mã máy chấm công (`att_code`)</div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickAttInput(selectedEmployee.attCode || '');
+                            setAssignModalEmp(selectedEmployee);
+                          }}
+                          style={{
+                            border: 'none',
+                            background: 'none',
+                            padding: 0,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: '#6D28D9',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {selectedEmployee.attCode ? 'Sửa mã' : '+ Gắn mã'}
+                        </button>
+                      </div>
                       <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'monospace', color: selectedEmployee.attCode ? '#6D28D9' : '#B91C1C', marginTop: 3 }}>
                         {selectedEmployee.attCode || 'Chưa nối mã'}
                       </div>
@@ -1891,7 +1914,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
               </button>
               <button
                 type="button"
-                onClick={() => openEditModal(selectedEmployee)}
+                onClick={() => openEditModal(selectedEmployee, drawerTab === 'attendance' ? 'work' : 'personal')}
                 style={{ height: 34, padding: '0 14px', borderRadius: 8, border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
                 <Edit3 size={14} /> Chỉnh sửa hồ sơ
@@ -2200,6 +2223,10 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
                       <option value="CA-X2">CA-X2 (Xưởng 2)</option>
                       <option value="CA-CT">CA-CT (Công trình)</option>
                     </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Thiết bị chấm công</label>
+                    <input type="text" value={fDevice} onChange={(e) => setFDevice(e.target.value)} placeholder="VD: MC-VP-01" className="input" />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Mã chấm công (`att_code`)</label>
