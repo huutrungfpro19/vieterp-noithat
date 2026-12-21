@@ -1783,7 +1783,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: 450, height: '100%', background: '#FFFFFF', display: 'flex', flexDirection: 'column', boxShadow: '-10px 0 30px rgba(15,23,42,0.15)' }}
+            style={{ width: '100%', maxWidth: 480, height: '100%', background: '#FFFFFF', display: 'flex', flexDirection: 'column', boxShadow: '-10px 0 30px rgba(15,23,42,0.15)' }}
           >
             {/* Header */}
             <div style={{ padding: '14px 16px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -1817,7 +1817,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
             </div>
 
             {/* 4 Internal Tabs */}
-            <div style={{ display: 'flex', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', padding: '0 8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', padding: '0 8px', gap: 2 }}>
               {(
                 [
                   { key: 'overview', label: 'Tổng quan' },
@@ -1831,9 +1831,10 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                   type="button"
                   onClick={() => setDrawerTab(t.key)}
                   style={{
-                    flex: 1,
-                    padding: '9px 4px',
-                    fontSize: 11.5,
+                    flex: '1 0 auto',
+                    whiteSpace: 'nowrap',
+                    padding: '9px 10px',
+                    fontSize: 12,
                     fontWeight: drawerTab === t.key ? 700 : 500,
                     color: drawerTab === t.key ? '#2563EB' : '#64748B',
                     border: 'none',
@@ -2005,6 +2006,8 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                             fontWeight: 600,
                             color: '#6D28D9',
                             cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
                           }}
                         >
                           {selectedEmployee.attCode ? 'Sửa mã' : '+ Gắn mã'}
