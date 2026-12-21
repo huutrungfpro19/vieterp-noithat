@@ -69,6 +69,7 @@ const HR_SUB_LABELS: Record<HrSubKey, string> = {
   '03_tong_hop_nghi_bu': '03. Chấm công • 3.11 Tổng hợp nghỉ bù',
   '03_tong_hop_di_duong': '03. Chấm công • 3.12 Tổng hợp đi đường',
   '03_diem_danh': '03. Chấm công • 3.13 Điểm danh hằng ngày',
+  '03_lich_cong_tac': '03. Chấm công • 3.14 Lịch công tác',
   '04_tong_hop_cong_ngay': '04. Tính lương • 4.1 Bảng tổng hợp công ngày',
   '04_tong_hop_cong_thang': '04. Tính lương • 4.2 Bảng tổng hợp công tháng',
   '04_tong_hop_phep_nam': '04. Tính lương • 4.3 Bảng tổng hợp phép năm',
@@ -1222,6 +1223,7 @@ export default function ErpApp() {
                       { key: '03_tong_hop_nghi_bu' as HrSubKey, label: '3.11 Tổng hợp nghỉ bù' },
                       { key: '03_tong_hop_di_duong' as HrSubKey, label: '3.12 Tổng hợp đi đường' },
                       { key: '03_diem_danh' as HrSubKey, label: '3.13 Điểm danh hằng ngày' },
+                      { key: '03_lich_cong_tac' as HrSubKey, label: '3.14 Lịch công tác' },
                     ].map((item) => (
                       <button
                         key={item.key}

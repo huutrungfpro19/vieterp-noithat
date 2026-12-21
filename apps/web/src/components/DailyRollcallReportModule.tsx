@@ -5,6 +5,8 @@ import {
   CalendarCheck,
   CheckCircle2,
   Download,
+  Edit3,
+  FileText,
   Printer,
   RefreshCw,
   Save,
@@ -18,6 +20,8 @@ interface Props {
   specData: HrSpecData | null;
   onSuiteAction?: SuiteActionFn;
 }
+
+type RollcallViewMode = 'form' | 'edit';
 
 interface RollcallOverride {
   morningIn?: string;
@@ -111,16 +115,17 @@ const tdStyle: React.CSSProperties = {
 
 const cellInputStyle: React.CSSProperties = {
   width: '100%',
-  border: '1px solid transparent',
-  background: 'transparent',
+  border: '1px solid #CBD5E1',
+  background: '#FFFFFF',
   fontSize: 11,
-  padding: '1px 3px',
-  borderRadius: 3,
+  padding: '2px 4px',
+  borderRadius: 4,
   outline: 'none',
   color: '#0F172A',
 };
 
 export default function DailyRollcallReportModule({ specData }: Props) {
+  const [viewMode, setViewMode] = useState<RollcallViewMode>('form');
   const [reportDate, setReportDate] = useState<string>('2026-12-19');
   const [blockFilter, setBlockFilter] = useState<'all' | 'Văn phòng' | 'Sản xuất'>('all');
   const [deptFilter, setDeptFilter] = useState<string>('all');
@@ -152,7 +157,7 @@ export default function DailyRollcallReportModule({ specData }: Props) {
   const handleSaveLocal = () => {
     try {
       localStorage.setItem(`${STORAGE_PREFIX}${reportDate}`, JSON.stringify(overrides));
-      showToast(`Đã lưu bảng điểm danh ngày ${fmtDmy(reportDate)}`);
+      showToast(`Đã lưu chỉnh sửa bảng điểm danh ngày ${fmtDmy(reportDate)}`);
     } catch {
       showToast('Không thể lưu dữ liệu vào trình duyệt');
     }
@@ -165,7 +170,7 @@ export default function DailyRollcallReportModule({ specData }: Props) {
     } catch {
       // ignore
     }
-    showToast(`Đã tổng hợp lại dữ liệu tự động cho ngày ${fmtDmy(reportDate)}`);
+    showToast(`Đã đồng bộ lại từ 3.4, Đơn nghỉ phép & 3.14 Lịch công tác cho ngày ${fmtDmy(reportDate)}`);
   };
 
   const departments = useMemo(() => {
@@ -176,12 +181,25 @@ export default function DailyRollcallReportModule({ specData }: Props) {
     const rawEmps = ((specData?.employees as Array<Record<string, unknown>> | undefined) ?? []).filter(
       (e) => String(e.status || '').toUpperCase() !== 'RESIGNED',
     );
+    // 3.4 Tổng hợp chấm công vào ra
+    const rawSheets34 =
+      ((specData as unknown as { dailyAttendanceSheets?: Array<Record<string, unknown>> })
+        ?.dailyAttendanceSheets) ?? [];
+    // 3.2 fallback logs
     const rawLogs =
       ((specData as unknown as { attendanceLogs?: Array<Record<string, unknown>> })?.attendanceLogs) ?? [];
     const rawMappings =
       ((specData as unknown as { attendanceMappings?: Array<Record<string, unknown>> })
         ?.attendanceMappings) ?? [];
+    // 3.5 Đơn nghỉ phép + đơn từ trực tuyến + 3.10 nghỉ bù
+    const rawLeaveReqs = (specData?.leaveRequests as Array<Record<string, unknown>> | undefined) ?? [];
     const rawAttReqs = (specData?.attRequests as Array<Record<string, unknown>> | undefined) ?? [];
+    const rawCompReqs =
+      ((specData as unknown as { compLeaveRequests?: Array<Record<string, unknown>> })
+        ?.compLeaveRequests) ?? [];
+    // 3.14 Lịch công tác
+    const rawTrips =
+      ((specData as unknown as { businessTrips?: Array<Record<string, unknown>> })?.businessTrips) ?? [];
 
     const deptMap = new Map<string, { name: string; parentId: string | null }>();
     for (const d of departments) {
@@ -216,7 +234,15 @@ export default function DailyRollcallReportModule({ specData }: Props) {
       return 'Văn phòng';
     };
 
-    // Index logs for selected reportDate by empId & normalized attCode
+    // Index 3.4 rows by emp_code for reportDate
+    const sheet34ByEmp = new Map<string, Record<string, unknown>>();
+    for (const s of rawSheets34) {
+      if (String(s.work_date || '').slice(0, 10) === reportDate && s.emp_code) {
+        sheet34ByEmp.set(String(s.emp_code), s);
+      }
+    }
+
+    // Fallback index 3.2 logs if 3.4 has no row yet
     const logsOnDate = rawLogs.filter((l) => {
       if (Boolean(l.is_duplicate)) return false;
       const dt = extractVnDateTime(String(l.check_time || ''));
@@ -258,20 +284,45 @@ export default function DailyRollcallReportModule({ specData }: Props) {
       const blockName = resolveBlock(deptId, deptName);
       const isSeasonal = deptId === 'DEPT_SX_05' || deptName.toLowerCase().includes('thời vụ');
 
+      // 1) Fill time from 3.4 first, fallback to 3.2
+      const s34 = sheet34ByEmp.get(empId);
       const punches = [...(timesByEmp.get(empId) || [])].sort();
-      const autoMorningIn = punches.find((t) => t <= '10:30') || '';
-      const autoMorningOut = punches.find((t) => t >= '11:00' && t <= '12:30') || '';
-      const autoAfternoonIn = punches.find((t) => t > '12:30' && t <= '14:30') || '';
-      const autoAfternoonOut = [...punches].reverse().find((t) => t >= '15:00') || '';
+      const autoMorningIn = s34
+        ? String(s34.time_in || '').slice(0, 5)
+        : punches.find((t) => t <= '10:30') || '';
+      const autoMorningOut = s34
+        ? String(s34.break_out || '').slice(0, 5)
+        : punches.find((t) => t >= '11:00' && t <= '12:30') || '';
+      const autoAfternoonIn = s34
+        ? String(s34.break_in || '').slice(0, 5)
+        : punches.find((t) => t > '12:30' && t <= '14:30') || '';
+      const autoAfternoonOut = s34
+        ? String(s34.time_out || '').slice(0, 5)
+        : [...punches].reverse().find((t) => t >= '15:00') || '';
 
-      // Leave requests matching reportDate
-      const req = rawAttReqs.find((r) => {
+      // 2) Check 3.5 Đơn xin nghỉ phép + attRequests + 3.10 Nghỉ bù
+      const leaveReq35 = rawLeaveReqs.find((r) => {
+        if (String(r.emp_code || '') !== empId) return false;
+        const st = String(r.status || '').toUpperCase();
+        if (st === 'REJECTED') return false;
+        const sd = String(r.start_date || '').slice(0, 10);
+        const ed = String(r.end_date || sd).slice(0, 10);
+        return sd && reportDate >= sd && reportDate <= ed;
+      });
+      const attReq = rawAttReqs.find((r) => {
         if (String(r.emp_id || '') !== empId) return false;
         const st = String(r.status || '').toUpperCase();
         if (st === 'REJECTED') return false;
         const sd = String(r.start_date || '').slice(0, 10);
         const ed = String(r.end_date || sd).slice(0, 10);
         return sd && reportDate >= sd && reportDate <= ed;
+      });
+      const compReq = rawCompReqs.find((r) => {
+        if (String(r.emp_code || '') !== empId) return false;
+        const st = String(r.status || '').toUpperCase();
+        if (st === 'REJECTED') return false;
+        const sd = String(r.leave_date || r.start_date || '').slice(0, 10);
+        return sd === reportDate;
       });
 
       const ov = overrides[empId] || {};
@@ -285,19 +336,45 @@ export default function DailyRollcallReportModule({ specData }: Props) {
       const slCnv = presentMorning || presentAfternoon ? 1 : 0;
 
       const phepTonDau = Number(e.annual_leave_balance ?? 0);
-      const reqType = String(req?.request_type || '').toUpperCase();
-      const autoPhepNam = req && (reqType.includes('PHEP_NAM') || reqType === 'NGHI_PHEP') ? 1 : 0;
-      const autoPhepBu = req && reqType.includes('NGHI_BU') ? 1 : 0;
+      const reqType = String(attReq?.request_type || '').toUpperCase();
+      const autoPhepNam =
+        leaveReq35
+          ? String(leaveReq35.duration_type || '').includes('HALF')
+            ? 0.5
+            : 1
+          : attReq && (reqType.includes('PHEP_NAM') || reqType === 'NGHI_PHEP')
+            ? 1
+            : 0;
+      const autoPhepBu = compReq || (attReq && reqType.includes('NGHI_BU')) ? 1 : 0;
 
       const phepNam = ov.phepNam !== undefined ? ov.phepNam : autoPhepNam;
       const phepBu = ov.phepBu !== undefined ? ov.phepBu : autoPhepBu;
       const khongPhep = ov.khongPhep ?? 0;
       const phepRiengKL = ov.phepRiengKL ?? 0;
       const phepTonCuoi = Math.max(0, phepTonDau - phepNam);
-      const slCongTrinh = ov.slCongTrinh ?? 0;
-      const tenCongTrinh = ov.tenCongTrinh ?? '';
-      const diaChiCongTrinh = ov.diaChiCongTrinh ?? '';
-      const ghiChu = ov.ghiChu !== undefined ? ov.ghiChu : req ? String(req.reason || '') : '';
+
+      // 3) Check 3.14 Lịch công tác (hr_business_trips)
+      const trip = rawTrips.find((t) => {
+        if (String(t.emp_id || '') !== empId) return false;
+        const st = String(t.status || '').toUpperCase();
+        if (st === 'REJECTED') return false;
+        const sd = String(t.start_date || '').slice(0, 10);
+        const ed = String(t.end_date || sd).slice(0, 10);
+        return sd && reportDate >= sd && reportDate <= ed;
+      });
+
+      const slCongTrinh = ov.slCongTrinh !== undefined ? ov.slCongTrinh : trip ? 1 : 0;
+      const tenCongTrinh =
+        ov.tenCongTrinh !== undefined ? ov.tenCongTrinh : trip ? String(trip.project_name || '') : '';
+      const diaChiCongTrinh =
+        ov.diaChiCongTrinh !== undefined ? ov.diaChiCongTrinh : trip ? String(trip.location || '') : '';
+
+      const autoNote =
+        String(leaveReq35?.reason || '') ||
+        String(attReq?.reason || '') ||
+        String(compReq?.reason || '') ||
+        String(trip?.note || '');
+      const ghiChu = ov.ghiChu !== undefined ? ov.ghiChu : autoNote;
       const loaiNghi =
         ov.loaiNghi ||
         (phepNam > 0 ? 'PN' : phepBu > 0 ? 'PB' : khongPhep > 0 ? 'KP' : phepRiengKL > 0 ? 'PR' : '');
@@ -336,7 +413,7 @@ export default function DailyRollcallReportModule({ specData }: Props) {
     return rows.filter((r) => {
       if (blockFilter !== 'all' && r.blockName !== blockFilter) return false;
       if (deptFilter !== 'all' && r.deptName !== deptFilter) return false;
-      if (q && !`${r.empId} ${r.fullName} ${r.deptName} ${r.ghiChu}`.toLowerCase().includes(q)) {
+      if (q && !`${r.empId} ${r.fullName} ${r.deptName} ${r.ghiChu} ${r.tenCongTrinh}`.toLowerCase().includes(q)) {
         return false;
       }
       return true;
@@ -576,13 +653,65 @@ export default function DailyRollcallReportModule({ specData }: Props) {
               3.13 Điểm danh hằng ngày — Bảng báo cáo điểm danh
             </h1>
             <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>
-              Tổng hợp tự động từ log chấm công &amp; đơn từ • Cho phép cập nhật trực tiếp phép, đi công trình và ghi chú
+              Dữ liệu lấy từ <b>3.4 Tổng hợp vào ra</b> • Vắng mặt từ <b>3.5 Đơn nghỉ phép</b> • Công tác từ <b>3.14 Lịch công tác</b>
             </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <div style={{ position: 'relative', width: 185 }}>
+          {/* 2 View Switcher */}
+          <div
+            style={{
+              display: 'inline-flex',
+              background: '#F1F5F9',
+              padding: 3,
+              borderRadius: 8,
+              border: '1px solid #E2E8F0',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('form')}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 6,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                background: viewMode === 'form' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'form' ? '#4F46E5' : '#475569',
+                boxShadow: viewMode === 'form' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              }}
+            >
+              <FileText size={13} /> Báo cáo theo mẫu
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('edit')}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 6,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                background: viewMode === 'edit' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'edit' ? '#4F46E5' : '#475569',
+                boxShadow: viewMode === 'edit' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              }}
+            >
+              <Edit3 size={13} /> Chỉnh sửa thủ công
+            </button>
+          </div>
+
+          <div style={{ position: 'relative', width: 170 }}>
             <Search
               size={13}
               style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
@@ -591,7 +720,7 @@ export default function DailyRollcallReportModule({ specData }: Props) {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm mã NV, tên, bộ phận..."
+              placeholder="Tìm mã NV, tên, BP..."
               style={{
                 width: '100%',
                 height: 30,
@@ -660,11 +789,13 @@ export default function DailyRollcallReportModule({ specData }: Props) {
           </select>
 
           <button type="button" onClick={handleResetAuto} className="btn btn-secondary btn-sm">
-            <RefreshCw size={13} /> Tổng hợp lại
+            <RefreshCw size={13} /> Đồng bộ từ 3.4 &amp; 3.14
           </button>
-          <button type="button" onClick={handleSaveLocal} className="btn btn-secondary btn-sm">
-            <Save size={13} /> Lưu bảng
-          </button>
+          {viewMode === 'edit' && (
+            <button type="button" onClick={handleSaveLocal} className="btn btn-primary btn-sm">
+              <Save size={13} /> Lưu chỉnh sửa
+            </button>
+          )}
           <button type="button" onClick={handleExportCsv} className="btn btn-secondary btn-sm">
             <Download size={13} /> Xuất Excel
           </button>
@@ -718,7 +849,7 @@ export default function DailyRollcallReportModule({ specData }: Props) {
           </div>
           <div style={{ textAlign: 'center', flex: '1 1 280px' }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', letterSpacing: '0.02em' }}>
-              BẢNG BÁO CÁO ĐIỂM DANH
+              BẢNG BÁO CÁO ĐIỂM DANH {viewMode === 'edit' ? '(CHẾ ĐỘ CHỈNH SỬA THỦ CÔNG)' : ''}
             </div>
             <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginTop: 2 }}>
               Ngày {fmtDmy(reportDate)}
@@ -846,109 +977,153 @@ export default function DailyRollcallReportModule({ specData }: Props) {
                                   {r.empId}
                                 </td>
                                 <td style={{ ...tdStyle, fontWeight: 600 }}>{r.fullName}</td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="text"
-                                    value={r.morningIn}
-                                    onChange={(e) => updateOverride(r.empId, { morningIn: e.target.value })}
-                                    style={{ ...cellInputStyle, textAlign: 'center', width: 46 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'center' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="text"
+                                      value={r.morningIn}
+                                      onChange={(e) => updateOverride(r.empId, { morningIn: e.target.value })}
+                                      style={{ ...cellInputStyle, textAlign: 'center', width: 48 }}
+                                    />
+                                  ) : (
+                                    r.morningIn || ''
+                                  )}
                                 </td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="text"
-                                    value={r.morningOut}
-                                    onChange={(e) => updateOverride(r.empId, { morningOut: e.target.value })}
-                                    style={{ ...cellInputStyle, textAlign: 'center', width: 46 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'center' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="text"
+                                      value={r.morningOut}
+                                      onChange={(e) => updateOverride(r.empId, { morningOut: e.target.value })}
+                                      style={{ ...cellInputStyle, textAlign: 'center', width: 48 }}
+                                    />
+                                  ) : (
+                                    r.morningOut || ''
+                                  )}
                                 </td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="text"
-                                    value={r.afternoonIn}
-                                    onChange={(e) => updateOverride(r.empId, { afternoonIn: e.target.value })}
-                                    style={{ ...cellInputStyle, textAlign: 'center', width: 46 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'center' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="text"
+                                      value={r.afternoonIn}
+                                      onChange={(e) => updateOverride(r.empId, { afternoonIn: e.target.value })}
+                                      style={{ ...cellInputStyle, textAlign: 'center', width: 48 }}
+                                    />
+                                  ) : (
+                                    r.afternoonIn || ''
+                                  )}
                                 </td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="text"
-                                    value={r.afternoonOut}
-                                    onChange={(e) => updateOverride(r.empId, { afternoonOut: e.target.value })}
-                                    style={{ ...cellInputStyle, textAlign: 'center', width: 46 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'center' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="text"
+                                      value={r.afternoonOut}
+                                      onChange={(e) => updateOverride(r.empId, { afternoonOut: e.target.value })}
+                                      style={{ ...cellInputStyle, textAlign: 'center', width: 48 }}
+                                    />
+                                  ) : (
+                                    r.afternoonOut || ''
+                                  )}
                                 </td>
                                 <td style={{ ...tdStyle, textAlign: 'right' }}>{fmtNum(r.slCnv)}</td>
                                 <td style={{ ...tdStyle, textAlign: 'right' }}>{fmtNum(r.presentMorning)}</td>
                                 <td style={{ ...tdStyle, textAlign: 'right' }}>{fmtNum(r.presentAfternoon)}</td>
                                 <td style={{ ...tdStyle, textAlign: 'right' }}>{fmtNum(r.phepTonDau)}</td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    value={r.phepNam || ''}
-                                    onChange={(e) => updateOverride(r.empId, { phepNam: Number(e.target.value || 0) })}
-                                    style={{ ...cellInputStyle, textAlign: 'right', width: 46 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'right' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0"
+                                      value={r.phepNam || ''}
+                                      onChange={(e) => updateOverride(r.empId, { phepNam: Number(e.target.value || 0) })}
+                                      style={{ ...cellInputStyle, textAlign: 'right', width: 46 }}
+                                    />
+                                  ) : (
+                                    r.phepNam ? fmtNum(r.phepNam) : ''
+                                  )}
                                 </td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    value={r.phepBu || ''}
-                                    onChange={(e) => updateOverride(r.empId, { phepBu: Number(e.target.value || 0) })}
-                                    style={{ ...cellInputStyle, textAlign: 'right', width: 46 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'right' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0"
+                                      value={r.phepBu || ''}
+                                      onChange={(e) => updateOverride(r.empId, { phepBu: Number(e.target.value || 0) })}
+                                      style={{ ...cellInputStyle, textAlign: 'right', width: 46 }}
+                                    />
+                                  ) : (
+                                    r.phepBu ? fmtNum(r.phepBu) : ''
+                                  )}
                                 </td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    value={r.khongPhep || ''}
-                                    onChange={(e) => updateOverride(r.empId, { khongPhep: Number(e.target.value || 0) })}
-                                    style={{ ...cellInputStyle, textAlign: 'right', width: 48 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'right' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0"
+                                      value={r.khongPhep || ''}
+                                      onChange={(e) => updateOverride(r.empId, { khongPhep: Number(e.target.value || 0) })}
+                                      style={{ ...cellInputStyle, textAlign: 'right', width: 48 }}
+                                    />
+                                  ) : (
+                                    r.khongPhep ? fmtNum(r.khongPhep) : ''
+                                  )}
                                 </td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    value={r.phepRiengKL || ''}
-                                    onChange={(e) => updateOverride(r.empId, { phepRiengKL: Number(e.target.value || 0) })}
-                                    style={{ ...cellInputStyle, textAlign: 'right', width: 50 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'right' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0"
+                                      value={r.phepRiengKL || ''}
+                                      onChange={(e) => updateOverride(r.empId, { phepRiengKL: Number(e.target.value || 0) })}
+                                      style={{ ...cellInputStyle, textAlign: 'right', width: 50 }}
+                                    />
+                                  ) : (
+                                    r.phepRiengKL ? fmtNum(r.phepRiengKL) : ''
+                                  )}
                                 </td>
                                 <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 600 }}>{fmtNum(r.phepTonCuoi)}</td>
-                                <td style={tdStyle}>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    value={r.slCongTrinh || ''}
-                                    onChange={(e) => updateOverride(r.empId, { slCongTrinh: Number(e.target.value || 0) })}
-                                    style={{ ...cellInputStyle, textAlign: 'right', width: 54 }}
-                                  />
+                                <td style={{ ...tdStyle, textAlign: 'right' }}>
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={r.slCongTrinh || ''}
+                                      onChange={(e) => updateOverride(r.empId, { slCongTrinh: Number(e.target.value || 0) })}
+                                      style={{ ...cellInputStyle, textAlign: 'right', width: 54 }}
+                                    />
+                                  ) : (
+                                    r.slCongTrinh ? fmtNum(r.slCongTrinh) : ''
+                                  )}
                                 </td>
                                 <td style={tdStyle}>
-                                  <input
-                                    type="text"
-                                    value={r.tenCongTrinh}
-                                    onChange={(e) => updateOverride(r.empId, { tenCongTrinh: e.target.value })}
-                                    placeholder="..."
-                                    style={{ ...cellInputStyle, minWidth: 100 }}
-                                  />
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="text"
+                                      value={r.tenCongTrinh}
+                                      onChange={(e) => updateOverride(r.empId, { tenCongTrinh: e.target.value })}
+                                      placeholder="..."
+                                      style={{ ...cellInputStyle, minWidth: 100 }}
+                                    />
+                                  ) : (
+                                    r.tenCongTrinh || ''
+                                  )}
                                 </td>
                                 <td style={tdStyle}>
-                                  <input
-                                    type="text"
-                                    value={r.ghiChu}
-                                    onChange={(e) => updateOverride(r.empId, { ghiChu: e.target.value })}
-                                    placeholder="..."
-                                    style={{ ...cellInputStyle, minWidth: 115 }}
-                                  />
+                                  {viewMode === 'edit' ? (
+                                    <input
+                                      type="text"
+                                      value={r.ghiChu}
+                                      onChange={(e) => updateOverride(r.empId, { ghiChu: e.target.value })}
+                                      placeholder="..."
+                                      style={{ ...cellInputStyle, minWidth: 115 }}
+                                    />
+                                  ) : (
+                                    r.ghiChu || ''
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -1063,20 +1238,24 @@ export default function DailyRollcallReportModule({ specData }: Props) {
                     <td style={{ ...tdStyle, fontWeight: 600 }}>{r.fullName}</td>
                     <td style={tdStyle}>{r.tenCongTrinh || '—'}</td>
                     <td style={tdStyle}>
-                      <input
-                        type="text"
-                        value={r.diaChiCongTrinh}
-                        onChange={(e) => updateOverride(r.empId, { diaChiCongTrinh: e.target.value })}
-                        placeholder="Nhập địa chỉ..."
-                        style={cellInputStyle}
-                      />
+                      {viewMode === 'edit' ? (
+                        <input
+                          type="text"
+                          value={r.diaChiCongTrinh}
+                          onChange={(e) => updateOverride(r.empId, { diaChiCongTrinh: e.target.value })}
+                          placeholder="Nhập địa chỉ..."
+                          style={cellInputStyle}
+                        />
+                      ) : (
+                        r.diaChiCongTrinh || '—'
+                      )}
                     </td>
                   </tr>
                 ))}
                 {travelRows.length === 0 && (
                   <tr>
                     <td colSpan={5} style={{ ...tdStyle, textAlign: 'center', color: '#64748B', padding: 12 }}>
-                      Chưa có nhân viên đi công trình.
+                      Chưa có nhân viên đi công trình (lấy từ 3.14 Lịch công tác).
                     </td>
                   </tr>
                 )}

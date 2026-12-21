@@ -78,6 +78,7 @@ export async function GET() {
       compLeaveBalances: [],
       compLeaveLedger: [],
       travelTimeSummaries: [],
+      businessTrips: [],
     });
   }
 
@@ -133,6 +134,7 @@ export async function GET() {
     compLeaveBalances,
     compLeaveLedger,
     travelTimeSummaries,
+    businessTrips,
     dailyAttendanceSummaries,
     monthlyAttendanceSummaries,
     annualLeaveSummaries,
@@ -206,6 +208,7 @@ export async function GET() {
     sbFetch<Record<string, unknown>[]>('hr_compensatory_leave_balances?select=*&order=emp_code.asc'),
     sbFetch<Record<string, unknown>[]>('hr_compensatory_leave_ledger?select=*&order=trans_date.desc,created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_travel_time_summaries?select=*&order=created_at.desc'),
+    sbFetch<Record<string, unknown>[]>('hr_business_trips?select=*&order=start_date.desc,created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_daily_attendance_summaries?select=*&order=emp_code.asc,day_of_month.asc'),
     sbFetch<Record<string, unknown>[]>('hr_monthly_attendance_summaries?select=*&order=emp_code.asc'),
     sbFetch<Record<string, unknown>[]>('hr_annual_leave_summaries?select=*&order=emp_code.asc'),
@@ -281,6 +284,7 @@ export async function GET() {
     compLeaveBalances: compLeaveBalances.data,
     compLeaveLedger: compLeaveLedger.data,
     travelTimeSummaries: travelTimeSummaries.data,
+    businessTrips: businessTrips.data,
     dailyAttendanceSummaries: dailyAttendanceSummaries.data,
     monthlyAttendanceSummaries: monthlyAttendanceSummaries.data,
     annualLeaveSummaries: annualLeaveSummaries.data,
@@ -4252,6 +4256,64 @@ export async function POST(req: NextRequest) {
       );
     }
     await sbAudit(actor.name, 'TRAVEL_TIME_APPROVE', 'HR_TRAVEL', tripId, `Chốt đi đường ${tripId} (+${hours}h)`);
+    return NextResponse.json({ ok: true });
+  }
+
+  // 3.14 LICH CONG TAC (hr_business_trips)
+  if (action === 'CREATE_BUSINESS_TRIP') {
+    const tripId = `CT-${Date.now().toString().slice(-6)}`;
+    const empId = String(body.empId || '').trim();
+    const projectName = String(body.projectName || '').trim();
+    const startDate = String(body.startDate || '').slice(0, 10);
+    const endDate = String(body.endDate || startDate).slice(0, 10);
+    if (!empId || !projectName || !startDate) {
+      return NextResponse.json({ error: 'Thiếu nhân viên, tên công trình hoặc ngày đi công tác.' }, { status: 400 });
+    }
+    await sbFetch('hr_business_trips', {
+      method: 'POST',
+      body: JSON.stringify({
+        trip_id: tripId,
+        emp_id: empId,
+        full_name: String(body.fullName || ''),
+        dept_name: String(body.deptName || ''),
+        project_name: projectName,
+        location: String(body.location || ''),
+        start_date: startDate,
+        end_date: endDate,
+        status: String(body.status || 'APPROVED'),
+        note: String(body.note || ''),
+      }),
+    });
+    await sbAudit(actor.name, 'BUSINESS_TRIP_CREATE', 'HR_BUSINESS_TRIP', tripId, `Tạo lịch công tác ${tripId} cho ${empId} (${projectName})`);
+    return NextResponse.json({ ok: true, tripId }, { status: 201 });
+  }
+
+  if (action === 'UPDATE_BUSINESS_TRIP') {
+    const tripId = String(body.tripId || '');
+    if (!tripId) return NextResponse.json({ error: 'Thiếu tripId.' }, { status: 400 });
+    const patch: Record<string, unknown> = {};
+    if (body.empId !== undefined) patch.emp_id = String(body.empId);
+    if (body.fullName !== undefined) patch.full_name = String(body.fullName);
+    if (body.deptName !== undefined) patch.dept_name = String(body.deptName);
+    if (body.projectName !== undefined) patch.project_name = String(body.projectName);
+    if (body.location !== undefined) patch.location = String(body.location);
+    if (body.startDate !== undefined) patch.start_date = String(body.startDate).slice(0, 10);
+    if (body.endDate !== undefined) patch.end_date = String(body.endDate).slice(0, 10);
+    if (body.status !== undefined) patch.status = String(body.status);
+    if (body.note !== undefined) patch.note = String(body.note);
+    await sbFetch(`hr_business_trips?trip_id=eq.${encodeURIComponent(tripId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    await sbAudit(actor.name, 'BUSINESS_TRIP_UPDATE', 'HR_BUSINESS_TRIP', tripId, `Cập nhật lịch công tác ${tripId}`);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'DELETE_BUSINESS_TRIP') {
+    const tripId = String(body.tripId || '');
+    if (!tripId) return NextResponse.json({ error: 'Thiếu tripId.' }, { status: 400 });
+    await sbFetch(`hr_business_trips?trip_id=eq.${encodeURIComponent(tripId)}`, { method: 'DELETE' });
+    await sbAudit(actor.name, 'BUSINESS_TRIP_DELETE', 'HR_BUSINESS_TRIP', tripId, `Xóa lịch công tác ${tripId}`);
     return NextResponse.json({ ok: true });
   }
 

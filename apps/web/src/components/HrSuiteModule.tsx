@@ -46,6 +46,7 @@ import CompLeaveRequestsModule from './CompLeaveRequestsModule';
 import CompLeaveSummaryModule from './CompLeaveSummaryModule';
 import TravelTimeSummaryModule from './TravelTimeSummaryModule';
 import DailyRollcallReportModule from './DailyRollcallReportModule';
+import BusinessTripsMasterModule from './BusinessTripsMasterModule';
 import DailyAttendanceSummaryModule from './DailyAttendanceSummaryModule';
 import MonthlyAttendanceSummaryModule from './MonthlyAttendanceSummaryModule';
 import AnnualLeaveSummaryModule from './AnnualLeaveSummaryModule';
@@ -96,6 +97,7 @@ export type HrSubKey =
   | '03_tong_hop_nghi_bu'
   | '03_tong_hop_di_duong'
   | '03_diem_danh'
+  | '03_lich_cong_tac'
   | '04_tong_hop_cong_ngay'
   | '04_tong_hop_cong_thang'
   | '04_tong_hop_phep_nam'
@@ -1299,6 +1301,11 @@ export default function HrSuiteModule({ activeSub, specData, onSuiteAction, onNa
       {/* 3.13 DIEM DANH HANG NGAY */}
       {activeSub === '03_diem_danh' && (
         <DailyRollcallReportModule specData={specData} onSuiteAction={onSuiteAction} />
+      )}
+
+      {/* 3.14 LICH CONG TAC */}
+      {activeSub === '03_lich_cong_tac' && (
+        <BusinessTripsMasterModule specData={specData} onSuiteAction={onSuiteAction} />
       )}
 
       {/* 4.1 BANG TONG HOP CONG NGAY */}
