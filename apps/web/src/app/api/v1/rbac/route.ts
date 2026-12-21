@@ -51,6 +51,7 @@ const AUTO_SCAN_REGISTRY: {
       { feature_key: '03_tong_hop_di_duong', feature_name: '3.12 Tổng hợp đi đường', sort_order: 12 },
       { feature_key: '03_diem_danh', feature_name: '3.13 Điểm danh hằng ngày', sort_order: 13 },
       { feature_key: '03_lich_cong_tac', feature_name: '3.14 Lịch công tác', sort_order: 14 },
+      { feature_key: '03_quy_tac_di_tre', feature_name: '3.15 Quy tắc đi trễ về sớm', sort_order: 15 },
     ],
   },
   {

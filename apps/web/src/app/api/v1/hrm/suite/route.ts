@@ -96,6 +96,7 @@ export async function GET() {
       compLeaveLedger: [],
       travelTimeSummaries: [],
       businessTrips: [],
+      lateEarlyRules: [],
     });
   }
 
@@ -173,6 +174,7 @@ export async function GET() {
     evalCalibrations,
     evalActions,
     evalPips,
+    lateEarlyRules,
   ] = await Promise.all([
     sbFetch<Record<string, unknown>[]>('sys_companies?select=*&order=company_id.asc'),
     sbFetch<Record<string, unknown>[]>('sys_departments?select=*&order=dept_id.asc'),
@@ -247,6 +249,7 @@ export async function GET() {
     sbFetch<Record<string, unknown>[]>('hr_eval_calibrations?select=*&order=created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_eval_actions?select=*&order=created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_eval_pip?select=*&order=created_at.desc'),
+    sbFetch<Record<string, unknown>[]>('hr_late_early_rules?select=*&order=effective_from.desc,code.asc'),
   ]);
 
   return NextResponse.json({
@@ -302,6 +305,7 @@ export async function GET() {
     compLeaveLedger: compLeaveLedger.data,
     travelTimeSummaries: travelTimeSummaries.data,
     businessTrips: businessTrips.data,
+    lateEarlyRules: lateEarlyRules.data,
     dailyAttendanceSummaries: dailyAttendanceSummaries.data,
     monthlyAttendanceSummaries: monthlyAttendanceSummaries.data,
     annualLeaveSummaries: annualLeaveSummaries.data,
@@ -3244,6 +3248,57 @@ export async function POST(req: NextRequest) {
     if (!assignmentId) return NextResponse.json({ error: 'Thiếu assignmentId.' }, { status: 400 });
     await sbFetch(`hr_shift_assignments?assignment_id=eq.${encodeURIComponent(assignmentId)}`, { method: 'DELETE' });
     await sbAudit(actor.name, 'SHIFT_ASSIGN_DELETE', 'HR_SHIFT_ASSIGNMENT', assignmentId, `Xóa quy tắc phân ca ${assignmentId}`);
+    return NextResponse.json({ ok: true });
+  }
+
+  // 3.15 QUY TAC DI TRE VE SOM (hr_late_early_rules)
+  if (action === 'CREATE_LATE_EARLY_RULE') {
+    const ruleId = String(body.ruleId || `LER-${Date.now().toString().slice(-6)}`);
+    await sbFetch('hr_late_early_rules', {
+      method: 'POST',
+      body: JSON.stringify({
+        rule_id: ruleId,
+        code: String(body.code || '2026'),
+        name: String(body.name || 'Quy định đi trễ về sớm'),
+        name_2: String(body.name2 || ''),
+        effective_from: String(body.effectiveFrom || new Date().toISOString().slice(0, 10)),
+        effective_to: body.effectiveTo ? String(body.effectiveTo) : null,
+        description: String(body.description || ''),
+        org_unit: String(body.orgUnit || ''),
+        is_active: body.isActive !== false,
+        tiers: Array.isArray(body.tiers) ? body.tiers : [],
+      }),
+    });
+    await sbAudit(actor.name, 'LATE_EARLY_RULE_CREATE', 'HR_LATE_EARLY_RULE', ruleId, `Tạo quy tắc đi trễ về sớm ${body.code || ruleId}`);
+    return NextResponse.json({ ok: true, ruleId }, { status: 201 });
+  }
+
+  if (action === 'UPDATE_LATE_EARLY_RULE') {
+    const ruleId = String(body.ruleId || '');
+    if (!ruleId) return NextResponse.json({ error: 'Thiếu ruleId.' }, { status: 400 });
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (body.code !== undefined) patch.code = String(body.code);
+    if (body.name !== undefined) patch.name = String(body.name);
+    if (body.name2 !== undefined) patch.name_2 = String(body.name2);
+    if (body.effectiveFrom !== undefined) patch.effective_from = String(body.effectiveFrom);
+    if (body.effectiveTo !== undefined) patch.effective_to = body.effectiveTo ? String(body.effectiveTo) : null;
+    if (body.description !== undefined) patch.description = String(body.description);
+    if (body.orgUnit !== undefined) patch.org_unit = String(body.orgUnit);
+    if (body.isActive !== undefined) patch.is_active = Boolean(body.isActive);
+    if (body.tiers !== undefined) patch.tiers = Array.isArray(body.tiers) ? body.tiers : [];
+    await sbFetch(`hr_late_early_rules?rule_id=eq.${encodeURIComponent(ruleId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    await sbAudit(actor.name, 'LATE_EARLY_RULE_UPDATE', 'HR_LATE_EARLY_RULE', ruleId, `Cập nhật quy tắc đi trễ về sớm ${body.code || ruleId}`);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'DELETE_LATE_EARLY_RULE') {
+    const ruleId = String(body.ruleId || '');
+    if (!ruleId) return NextResponse.json({ error: 'Thiếu ruleId.' }, { status: 400 });
+    await sbFetch(`hr_late_early_rules?rule_id=eq.${encodeURIComponent(ruleId)}`, { method: 'DELETE' });
+    await sbAudit(actor.name, 'LATE_EARLY_RULE_DELETE', 'HR_LATE_EARLY_RULE', ruleId, `Xóa quy tắc đi trễ về sớm ${ruleId}`);
     return NextResponse.json({ ok: true });
   }
 

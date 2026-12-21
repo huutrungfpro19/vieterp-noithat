@@ -4,6 +4,12 @@ import { AttendanceLogApiService } from './attendanceLogApiService';
 import { MobileAttendanceApiService } from './mobileAttendanceApiService';
 import { WorkShiftApiService, type WorkShiftRecord } from './workShiftApiService';
 import { ShiftAssignmentApiService, resolveShiftForCell } from './shiftAssignmentApiService';
+import {
+  calculateDeductByTiers,
+  LateEarlyRuleApiService,
+  resolveLateEarlyRuleForDate,
+  type LateEarlyRuleRecord,
+} from './lateEarlyRuleApiService';
 
 export const USE_MOCK_DATA = false;
 
@@ -278,6 +284,7 @@ function classifyPunchesByShift(
 export function recalculateDailyRow(
   row: DailyAttendanceRow,
   shift?: WorkShiftRecord | null,
+  lateEarlyRule?: LateEarlyRuleRecord | null,
 ): DailyAttendanceRow {
   const inMins = hhmmToMins(row.timeIn);
   const outMins = hhmmToMins(row.timeOut);
@@ -303,14 +310,14 @@ export function recalculateDailyRow(
   const shEndStr = shift?.end || fallback.end;
   const shStart = hhmmToMins(shStartStr) ?? 480;
   const shEnd = hhmmToMins(shEndStr) ?? 1020;
-  const graceLate = shift?.graceLate ?? 0;
-  const graceEarly = shift?.graceEarly ?? 0;
 
   const rawLate = Math.max(0, inMins - shStart);
   const rawEarly = Math.max(0, shEnd - outMins);
-  const lateMins = rawLate > graceLate ? rawLate : 0;
-  const earlyMins = rawEarly > graceEarly ? rawEarly : 0;
-  const deductMins = lateMins + earlyMins;
+  const lateDeduct = calculateDeductByTiers(rawLate, lateEarlyRule);
+  const earlyDeduct = calculateDeductByTiers(rawEarly, lateEarlyRule);
+  const lateMins = rawLate;
+  const earlyMins = rawEarly;
+  const deductMins = lateDeduct + earlyDeduct;
 
   let breakDuration = shift?.noBreak ? 0 : (shift?.breakMins ?? fallback.breakMins);
   const bOut = hhmmToMins(row.breakOut);
@@ -319,7 +326,11 @@ export function recalculateDailyRow(
     breakDuration = bIn - bOut;
   }
 
-  const workedMins = Math.max(0, outMins - inMins - breakDuration);
+  // Adjust worked minutes by 3.15 rule: forgive grace minutes (e.g. 1-5p -> 0p) and apply block rounding (e.g. 6-15p -> 15p)
+  const extraPenalty = Math.max(0, lateDeduct - rawLate) + Math.max(0, earlyDeduct - rawEarly);
+  const graceForgiven = Math.max(0, rawLate - lateDeduct) + Math.max(0, rawEarly - earlyDeduct);
+  const rawWorkedMins = Math.max(0, outMins - inMins - breakDuration);
+  const workedMins = Math.max(0, rawWorkedMins - extraPenalty + graceForgiven);
   const workHours = Math.round((workedMins / 60) * 100) / 100;
   const stdWorkday = shift?.workdayValue ?? 1.0;
   const stdHours = shift?.workHoursValue ?? 8.0;
@@ -509,6 +520,8 @@ export class DailyAttendanceApiService {
     const emps = (specData?.employees as Array<Record<string, unknown>> | undefined) ?? [];
     const depts = (specData?.departments as Array<Record<string, unknown>> | undefined) ?? [];
     const workShifts = specData ? WorkShiftApiService.list(specData) : [];
+    const lateEarlyRules = LateEarlyRuleApiService.list(specData);
+    const activeLateEarlyRule = resolveLateEarlyRuleForDate(date, lateEarlyRules);
     const shiftEmployees = specData ? ShiftAssignmentApiService.listEmployees(specData) : [];
     const assignments = specData ? ShiftAssignmentApiService.listAssignments(specData) : [];
     const shiftOptions = specData ? ShiftAssignmentApiService.listWorkShifts(specData) : [];
@@ -624,6 +637,7 @@ export class DailyAttendanceApiService {
           sourceOut: classified.sourceOut || base.sourceOut,
         },
         shiftRecord,
+        activeLateEarlyRule,
       );
 
       rowMap.set(empCode, updated);
@@ -646,10 +660,12 @@ export class DailyAttendanceApiService {
     specData?: HrSpecData | null,
   ): Promise<DailyAttendanceRow[]> {
     const workShifts = specData ? WorkShiftApiService.list(specData) : [];
+    const lateEarlyRules = LateEarlyRuleApiService.list(specData);
+    const activeLateEarlyRule = resolveLateEarlyRuleForDate(date, lateEarlyRules);
     const recalculated = rows.map((r) => {
       if (r.date !== date) return r;
       const shiftRecord = findShiftRecord(r.shiftCode, workShifts);
-      return recalculateDailyRow(r, shiftRecord);
+      return recalculateDailyRow(r, shiftRecord, activeLateEarlyRule);
     });
     if (!USE_MOCK_DATA && onSuiteAction) {
       await onSuiteAction(
@@ -671,8 +687,14 @@ export class DailyAttendanceApiService {
     specData?: HrSpecData | null,
   ): Promise<DailyAttendanceRow> {
     const workShifts = specData ? WorkShiftApiService.list(specData) : [];
+    const lateEarlyRules = LateEarlyRuleApiService.list(specData);
+    const activeLateEarlyRule = resolveLateEarlyRuleForDate(payload.date, lateEarlyRules);
     const shiftRecord = findShiftRecord(payload.shiftCode, workShifts);
-    const recalculated = recalculateDailyRow({ ...payload, isManual: true }, shiftRecord);
+    const recalculated = recalculateDailyRow(
+      { ...payload, isManual: true },
+      shiftRecord,
+      activeLateEarlyRule,
+    );
     if (!USE_MOCK_DATA && onSuiteAction) {
       await onSuiteAction(
         { action: 'UPDATE_DAILY_SHEET_ROW', sheetId: id, ...recalculated },

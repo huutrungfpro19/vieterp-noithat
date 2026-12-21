@@ -22,6 +22,10 @@ import {
   DailyAttendanceApiService,
   type DailyAttendanceRow,
 } from '@/lib/dailyAttendanceApiService';
+import {
+  LateEarlyRuleApiService,
+  resolveLateEarlyRuleForDate,
+} from '@/lib/lateEarlyRuleApiService';
 
 interface Props {
   specData: HrSpecData | null;
@@ -372,7 +376,18 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
                 3.4 Quản lý công vào ra hằng ngày (32 cột chuẩn Sĩ Tấn)
               </h1>
               <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                Bảng chi tiết 32 cột đa tầng • Tự động tổng hợp từ Máy chấm công &amp; Mobile App
+                Bảng chi tiết 32 cột đa tầng • Tự động tổng hợp từ Máy chấm công &amp; Mobile App •
+                Áp dụng{' '}
+                <strong style={{ color: '#4F46E5' }}>
+                  3.15 Quy tắc đi trễ về sớm (Mã{' '}
+                  {
+                    resolveLateEarlyRuleForDate(
+                      selectedDate,
+                      LateEarlyRuleApiService.list(specData),
+                    ).code
+                  }
+                  )
+                </strong>
               </div>
             </div>
           </div>
