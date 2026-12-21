@@ -233,6 +233,14 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
   const handleSaveShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editModal) return;
+    if (!editModal.code.trim() || !editModal.name.trim()) {
+      showToast('Vui lòng nhập đầy đủ Mã ca và Tên ca làm việc.', 'error');
+      return;
+    }
+    if (!editModal.start.trim() || !editModal.end.trim()) {
+      showToast('Vui lòng nhập Giờ vào ca và Giờ ra ca (HH:mm).', 'error');
+      return;
+    }
     setBusy(true);
     const payload = {
       code: editModal.code,
@@ -283,6 +291,8 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
         showToast(`Đã cập nhật ca làm việc ${editModal.code}.`, 'success');
       }
       setEditModal(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể lưu ca làm việc, vui lòng thử lại.', 'error');
     } finally {
       setBusy(false);
     }
@@ -900,7 +910,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleSaveShift} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <form noValidate onSubmit={handleSaveShift} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
               <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                 {/* Mã, Tên, Tên thứ 2 */}
                 <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10 }}>

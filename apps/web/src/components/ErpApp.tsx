@@ -728,6 +728,27 @@ export default function ErpApp() {
         </div>
       </header>
 
+      {toast?.type === 'error' && (
+        <div
+          style={{
+            position: 'fixed',
+            right: 20,
+            bottom: 20,
+            zIndex: 9999,
+            background: '#dc2626',
+            color: '#ffffff',
+            padding: '10px 16px',
+            borderRadius: 10,
+            fontSize: 13,
+            fontWeight: 600,
+            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.25)',
+            maxWidth: 420,
+          }}
+        >
+          {toast.text}
+        </div>
+      )}
+
       {/* HOME WORKSPACE */}
       {activeView === 'home' && (
         <main className="home-wrapper">
