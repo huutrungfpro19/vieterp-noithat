@@ -1216,28 +1216,6 @@ export default function ErpApp() {
                         </span>
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      className={`module-subnav-item ${hrSub === '03_cham_cong' ? 'active' : ''}`}
-                      onClick={() => selectHrSub('03_cham_cong')}
-                    >
-                      <span className="module-subnav-left">
-                        <CalendarClock size={15} /> Ca &amp; Chốt công tháng
-                      </span>
-                      <span className="badge badge-info">{hrSuite.attSummaries.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`module-subnav-item ${hrSub === '03_don_tu' ? 'active' : ''}`}
-                      onClick={() => selectHrSub('03_don_tu')}
-                    >
-                      <span className="module-subnav-left">
-                        <ClipboardList size={15} /> Đơn từ trực tuyến
-                      </span>
-                      <span className="badge badge-warning">
-                        {hrSuite.attRequests.filter((r) => r.status === 'PENDING').length}
-                      </span>
-                    </button>
                   </>
                 )}
 
