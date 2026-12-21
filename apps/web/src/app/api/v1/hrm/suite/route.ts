@@ -3143,6 +3143,261 @@ export async function POST(req: NextRequest) {
   }
 
   // 3.2 LAY THOI GIAN MAY CHAM CONG (hr_attendance_logs)
+  if (action === 'SYNC_BIOTIME_SHEET') {
+    const DEFAULT_SHEET_URL =
+      'https://docs.google.com/spreadsheets/d/1r0ppEvT7ZWqSffLr-rij-zht2DlX8FxLki5nj-Jcr7k/edit?usp=sharing';
+    const sheetUrl = String(body.sheetUrl || DEFAULT_SHEET_URL).trim() || DEFAULT_SHEET_URL;
+    const fromDate = body.fromDate ? String(body.fromDate).trim() : '';
+    const toDate = body.toDate ? String(body.toDate).trim() : '';
+    const machinesFilter = Array.isArray(body.machines)
+      ? (body.machines as string[]).map((m) => String(m).trim()).filter(Boolean)
+      : [];
+    const applyDebounce = body.applyDebounce !== false;
+    const applyDualKey = body.applyDualKey !== false;
+
+    const idMatch = sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    if (!idMatch) {
+      return NextResponse.json({ error: 'Link Google Sheet không hợp lệ.' }, { status: 400 });
+    }
+    const spreadsheetId = idMatch[1];
+    const gidMatch = sheetUrl.match(/[#&?]gid=([0-9]+)/);
+    const exportUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv${
+      gidMatch ? `&gid=${gidMatch[1]}` : ''
+    }`;
+
+    let csvText = '';
+    try {
+      const sheetRes = await fetch(exportUrl, { cache: 'no-store', redirect: 'follow' });
+      const contentType = sheetRes.headers.get('content-type') || '';
+      if (!sheetRes.ok) {
+        return NextResponse.json(
+          {
+            error: `Không thể tải Google Sheet (HTTP ${sheetRes.status}). Hãy đảm bảo file được chia sẻ ở chế độ "Bất kỳ ai có đường liên kết đều có thể xem".`,
+          },
+          { status: 400 },
+        );
+      }
+      csvText = await sheetRes.text();
+      if (contentType.includes('text/html') || csvText.trimStart().startsWith('<!DOCTYPE html')) {
+        return NextResponse.json(
+          {
+            error:
+              'Google Sheet đang ở chế độ riêng tư. Vui lòng bật chia sẻ "Bất kỳ ai có đường liên kết" (Viewer).',
+          },
+          { status: 400 },
+        );
+      }
+    } catch (err) {
+      return NextResponse.json(
+        { error: `Lỗi kết nối Google Sheet: ${err instanceof Error ? err.message : 'Unknown'}` },
+        { status: 500 },
+      );
+    }
+
+    // Parse CSV cleanly (handles BOM, CRLF, quoted commas)
+    const parseCsv = (raw: string): string[][] => {
+      const text = raw.replace(/^\uFEFF/, '');
+      const rows: string[][] = [];
+      let row: string[] = [];
+      let cell = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+          if (ch === '"' && text[i + 1] === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cell += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(cell.trim());
+          cell = '';
+        } else if (ch === '\r') {
+          continue;
+        } else if (ch === '\n') {
+          row.push(cell.trim());
+          if (row.some((c) => c !== '')) rows.push(row);
+          row = [];
+          cell = '';
+        } else {
+          cell += ch;
+        }
+      }
+      if (cell !== '' || row.length > 0) {
+        row.push(cell.trim());
+        if (row.some((c) => c !== '')) rows.push(row);
+      }
+      return rows;
+    };
+
+    const rows = parseCsv(csvText);
+    if (rows.length < 2) {
+      return NextResponse.json({ error: 'Google Sheet chưa có dữ liệu chấm công.' }, { status: 400 });
+    }
+
+    const headers = rows[0].map((h) => h.toLowerCase());
+    const findCol = (candidates: string[]) =>
+      headers.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+
+    const idxId = findCol(['id']);
+    const idxAttCode = findCol(['mã nv', 'ma nv', 'att_code', 'user_id', 'pin']);
+    const idxName = findCol(['họ tên', 'ho ten', 'name']);
+    const idxDept = findCol(['bộ phận', 'bo phan', 'dept']);
+    const idxDate = findCol(['ngày', 'ngay', 'date']);
+    const idxTime = findCol(['giờ', 'gio', 'time']);
+    const idxDateTime = findCol(['thời gian chấm', 'thoi gian cham', 'punch_time', 'check_time']);
+    const idxStatus = findCol(['trạng thái', 'trang thai', 'status']);
+    const idxMachine = findCol(['máy chấm công', 'may cham cong', 'device', 'terminal']);
+
+    const [mappingsRes, employeesRes] = await Promise.all([
+      sbFetch<Array<Record<string, unknown>>>('hr_attendance_mappings?select=att_code,device,emp_id,status'),
+      sbFetch<Array<Record<string, unknown>>>('hr_employees?select=emp_id,full_name,att_code'),
+    ]);
+    const mappingsData = mappingsRes.data ?? [];
+    const employeesData = employeesRes.data ?? [];
+
+    const normDeviceAlias = (dev: string) => {
+      const u = dev.trim().toUpperCase();
+      if (u === 'MCC 1' || u === 'MCC-1' || u === 'MCC-X1' || u === 'MC-X1-01') return 'MCC1';
+      if (u === 'MCC 2' || u === 'MCC-2' || u === 'MCC-X2' || u === 'MC-X2-01') return 'MCC2';
+      return u;
+    };
+
+    const resolveEmpCode = (deviceCode: string, attCode: string): string | null => {
+      if (!applyDualKey || !attCode) return null;
+      const devNorm = normDeviceAlias(deviceCode);
+      const exactMap = mappingsData.find(
+        (m) =>
+          String(m.status || '') === 'mapped' &&
+          m.emp_id &&
+          String(m.att_code || '').trim() === attCode &&
+          (String(m.device || '').trim() === deviceCode ||
+            normDeviceAlias(String(m.device || '')) === devNorm),
+      );
+      if (exactMap?.emp_id) return String(exactMap.emp_id);
+      const empByAtt = employeesData.find((e) => String(e.att_code || '').trim() === attCode);
+      return empByAtt?.emp_id ? String(empByAtt.emp_id) : null;
+    };
+
+    interface ParsedSheetRow {
+      log_id: string;
+      device_code: string;
+      att_code: string;
+      emp_code: string | null;
+      check_time: string;
+      auth_method: string;
+      is_duplicate: boolean;
+      raw_payload: Record<string, unknown>;
+    }
+
+    const parsed: ParsedSheetRow[] = [];
+    const machinesSet = new Set<string>();
+
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const rawId = idxId >= 0 ? r[idxId] || '' : '';
+      const attCode = idxAttCode >= 0 ? (r[idxAttCode] || '').trim() : '';
+      if (!attCode) continue;
+
+      const machine = (idxMachine >= 0 ? r[idxMachine] : '') || 'MCC 1';
+      machinesSet.add(machine);
+      if (machinesFilter.length > 0 && !machinesFilter.includes(machine)) continue;
+
+      let dateStr = idxDate >= 0 ? (r[idxDate] || '').trim() : '';
+      let timeStr = idxTime >= 0 ? (r[idxTime] || '').trim() : '';
+      const dtStr = idxDateTime >= 0 ? (r[idxDateTime] || '').trim() : '';
+
+      if ((!dateStr || !timeStr) && dtStr) {
+        const parts = dtStr.split(/\s+/);
+        if (!dateStr && parts[0]) dateStr = parts[0];
+        if (!timeStr && parts[1]) timeStr = parts[1];
+      }
+      if (!dateStr) continue;
+      if (!timeStr) timeStr = '08:00:00';
+      if (timeStr.length === 5) timeStr = `${timeStr}:00`;
+
+      if (fromDate && dateStr < fromDate) continue;
+      if (toDate && dateStr > toDate) continue;
+
+      const checkTime = `${dateStr}T${timeStr}+07:00`;
+      const logId = rawId
+        ? `BT-${rawId}`
+        : `BT-${machine.replace(/\s+/g, '')}-${attCode}-${dateStr}-${timeStr.replace(/:/g, '')}`;
+
+      const empCode = resolveEmpCode(machine, attCode);
+      parsed.push({
+        log_id: logId,
+        device_code: machine,
+        att_code: attCode,
+        emp_code: empCode,
+        check_time: checkTime,
+        auth_method: 'Biotime Sheet',
+        is_duplicate: false,
+        raw_payload: {
+          source: 'biotime_google_sheet',
+          sheetId: spreadsheetId,
+          biotimeId: rawId || null,
+          sheetName: idxName >= 0 ? r[idxName] || '' : '',
+          sheetDept: idxDept >= 0 ? r[idxDept] || '' : '',
+          sheetStatus: idxStatus >= 0 ? r[idxStatus] || 'Unknown' : 'Unknown',
+        },
+      });
+    }
+
+    if (applyDebounce && parsed.length > 0) {
+      parsed.sort((a, b) => new Date(a.check_time).getTime() - new Date(b.check_time).getTime());
+      const lastSeen = new Map<string, number>();
+      for (const item of parsed) {
+        const key = `${item.device_code}::${item.att_code}`;
+        const ts = new Date(item.check_time).getTime();
+        const prev = lastSeen.get(key);
+        if (prev !== undefined && !Number.isNaN(ts) && ts - prev >= 0 && ts - prev < 5 * 60 * 1000) {
+          item.is_duplicate = true;
+        } else if (!Number.isNaN(ts)) {
+          lastSeen.set(key, ts);
+        }
+      }
+    }
+
+    const CHUNK = 200;
+    for (let i = 0; i < parsed.length; i += CHUNK) {
+      const slice = parsed.slice(i, i + CHUNK);
+      await sbFetch('hr_attendance_logs', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=ignore-duplicates' },
+        body: JSON.stringify(slice),
+      });
+    }
+
+    const matchedCount = parsed.filter((x) => !x.is_duplicate && Boolean(x.emp_code)).length;
+    const unmappedCount = parsed.filter((x) => !x.is_duplicate && !x.emp_code).length;
+    const duplicateCount = parsed.filter((x) => x.is_duplicate).length;
+
+    await sbAudit(
+      actor.name,
+      'BIOTIME_SHEET_SYNC',
+      'HR_ATT_LOG',
+      spreadsheetId,
+      `Đồng bộ ${parsed.length} log từ Biotime Google Sheet (${fromDate || 'all'} → ${toDate || 'all'})`,
+    );
+
+    return NextResponse.json({
+      ok: true,
+      totalInSheet: rows.length - 1,
+      filteredCount: parsed.length,
+      inserted: parsed.length,
+      matchedCount,
+      unmappedCount,
+      duplicateCount,
+      machinesFound: Array.from(machinesSet),
+    });
+  }
+
   if (action === 'PULL_DEVICE_LOGS') {
     const records = Array.isArray(body.records) ? (body.records as Array<Record<string, unknown>>) : [];
     const deviceCodes = Array.isArray(body.deviceCodes) ? (body.deviceCodes as string[]) : [];

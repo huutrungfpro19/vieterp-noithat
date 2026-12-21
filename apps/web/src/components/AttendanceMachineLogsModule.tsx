@@ -99,13 +99,14 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
     [logs, selectedLogId],
   );
 
-  // Pull Modal
+  // Pull Modal (Biotime Google Sheet Sync)
   const [pullModalOpen, setPullModalOpen] = useState(false);
-  const [pullDeviceCodes, setPullDeviceCodes] = useState<string[]>(() =>
-    devices.filter((d) => d.status === 'online').map((d) => d.code),
+  const [biotimeSheetUrl, setBiotimeSheetUrl] = useState(
+    AttendanceLogApiService.DEFAULT_BIOTIME_SHEET_URL,
   );
-  const [pullFromDate, setPullFromDate] = useState('2026-12-10');
-  const [pullToDate, setPullToDate] = useState('2026-12-10');
+  const [biotimeMachines, setBiotimeMachines] = useState<string[]>(['MCC 1', 'MCC 2']);
+  const [pullFromDate, setPullFromDate] = useState('2026-12-01');
+  const [pullToDate, setPullToDate] = useState('2026-12-31');
   const [pullApplyDebounce, setPullApplyDebounce] = useState(true);
   const [pullApplyDualKey, setPullApplyDualKey] = useState(true);
   const [pullConsole, setPullConsole] = useState<string[]>([]);
@@ -264,90 +265,41 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
   };
 
   const handleRunPull = async () => {
-    if (pullDeviceCodes.length === 0) {
-      showToast('Vui lòng chọn ít nhất 1 máy chấm công', 'error');
+    if (!biotimeSheetUrl.trim()) {
+      showToast('Vui lòng nhập link Google Sheet từ server Biotime', 'error');
+      return;
+    }
+    if (biotimeMachines.length === 0) {
+      showToast('Vui lòng chọn ít nhất 1 máy chấm công (MCC 1 / MCC 2)', 'error');
       return;
     }
     setPulling(true);
     const consoleLines: string[] = [
-      `[AGENT trung-pc] Bắt đầu kéo dữ liệu từ ${pullDeviceCodes.length} thiết bị (${pullFromDate} → ${pullToDate})...`,
+      `[BIOTIME SHEET] Đang kết nối Google Sheet...`,
+      `[FILTER] Máy: ${biotimeMachines.join(', ')} • Khoảng ngày: ${pullFromDate || 'Tất cả'} → ${pullToDate || 'Tất cả'}`,
     ];
     setPullConsole([...consoleLines]);
 
-    const pulledRaw: AttendanceLogRecord[] = [];
-    const baseTs = Date.now();
-
-    pullDeviceCodes.forEach((code, idx) => {
-      const dev = devices.find((d) => d.code === code);
-      consoleLines.push(
-        `[CONNECT] ${code} (${dev?.endpoint || 'LAN'}) • Debounce=${dev?.debounceMins ?? 5}p... OK`,
-      );
-
-      // Generate sample pulled punches for selected device
-      const sampleAtts =
-        code === 'MC-VP-01'
-          ? ['0001', '0002', '0001']
-          : code === 'MC-X1-01'
-            ? ['1004', '1048']
-            : code === 'MC-X2-01'
-              ? ['0001']
-              : ['3006'];
-
-      sampleAtts.forEach((attCode, j) => {
-        const minsOffset = j === 2 ? 1 : j * 12; // j=2 triggers debounce < 5m
-        const checkIso = `${pullToDate}T08:${String(10 + minsOffset).padStart(2, '0')}:00+07:00`;
-        const dualKey = makeDualKey(code, attCode);
-        const mapped = pullApplyDualKey
-          ? resolveDualKeyMapping(code, attCode, mappings)
-          : null;
-
-        pulledRaw.push({
-          id: `PULL-${baseTs.toString().slice(-5)}-${idx}${j}`,
-          deviceCode: code,
-          attCode,
-          dualKey,
-          empCode: mapped?.empCode || null,
-          fullName: mapped?.fullName || null,
-          dept: mapped?.dept || null,
-          checkTime: checkIso,
-          date: pullToDate,
-          time: `08:${String(10 + minsOffset).padStart(2, '0')}:00`,
-          authMethod: dev?.connType === 'gps_app' ? 'GPS + Selfie' : 'FaceID',
-          isDuplicate: false,
-          rawPayload: { pulledBy: 'trung-pc', endpoint: dev?.endpoint },
-        });
-      });
-
-      consoleLines.push(`[FETCH] ${code}: Đã tải ${sampleAtts.length} lượt quét thô.`);
-    });
-
-    const finalPulled = pullApplyDebounce
-      ? applyDebounceFilter(pulledRaw, devices)
-      : pulledRaw;
-    const dupCount = finalPulled.filter((x) => x.isDuplicate).length;
-    consoleLines.push(
-      `[FILTER] Áp dụng debounce & khóa kép: ${finalPulled.length - dupCount} hợp lệ, ${dupCount} quẹt đúp.`,
-    );
-    setPullConsole([...consoleLines]);
-
     try {
-      await AttendanceLogApiService.pullFromDevices(
+      await AttendanceLogApiService.syncFromBiotimeSheet(
         {
-          deviceCodes: pullDeviceCodes,
+          sheetUrl: biotimeSheetUrl.trim(),
           fromDate: pullFromDate,
           toDate: pullToDate,
-          records: finalPulled,
+          machines: biotimeMachines,
+          applyDebounce: pullApplyDebounce,
+          applyDualKey: pullApplyDualKey,
         },
         onSuiteAction,
       );
-      setLogs((prev) => [...finalPulled, ...prev]);
-      consoleLines.push('[DONE] Đồng bộ vào hệ thống ERP-ST thành công!');
+      consoleLines.push('[FETCH] Đã đọc dữ liệu từ tab ChamCong_Raw và lọc quẹt đúp / khóa kép.');
+      consoleLines.push('[DONE] Đồng bộ dữ liệu chấm công từ Biotime Google Sheet thành công!');
       setPullConsole([...consoleLines]);
-      showToast(`Đã kéo ${finalPulled.length} lượt quét từ ${pullDeviceCodes.length} máy chấm công`);
+      showToast('Đã đồng bộ dữ liệu chấm công từ Biotime Google Sheet');
     } catch (err) {
-      consoleLines.push(`[ERROR] ${err instanceof Error ? err.message : 'Lỗi đồng bộ'}`);
+      consoleLines.push(`[ERROR] ${err instanceof Error ? err.message : 'Lỗi đồng bộ Google Sheet'}`);
       setPullConsole([...consoleLines]);
-      showToast('Lỗi kéo dữ liệu từ máy chấm công', 'error');
+      showToast(err instanceof Error ? err.message : 'Lỗi đồng bộ Google Sheet', 'error');
     } finally {
       setPulling(false);
     }
@@ -541,8 +493,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                 3.2 Lấy thời gian chấm công từ máy chấm công
               </h1>
               <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                Đối chiếu khóa kép <span className="mono">(device_code::att_code)</span> • Chống
-                quẹt đúp theo <span className="mono">debounce_mins</span> từng thiết bị
+                Đồng bộ từ server <span className="mono">Biotime → Google Sheet</span> (MCC 1 &amp; MCC 2) • Đối chiếu khóa kép <span className="mono">(device_code::att_code)</span>
               </div>
             </div>
           </div>
@@ -618,7 +569,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
               className="btn btn-primary btn-sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
-              <Download size={13} /> Kéo dữ liệu từ máy
+              <FileSpreadsheet size={13} /> Đồng bộ Biotime (Sheet)
             </button>
           </div>
         </div>
@@ -671,6 +622,8 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
             style={{ ...inputStyle, width: 'auto' }}
           >
             <option value="all">Tất cả máy chấm công</option>
+            <option value="MCC 1">MCC 1 — Máy chấm công 1 (Biotime)</option>
+            <option value="MCC 2">MCC 2 — Máy chấm công 2 (Biotime)</option>
             {devices.map((d) => (
               <option key={d.code} value={d.code}>
                 {d.code} — {d.name}
@@ -1347,7 +1300,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
               }}
             >
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                Kéo dữ liệu từ máy chấm công (Agent trung-pc)
+                Đồng bộ dữ liệu chấm công từ Biotime (Google Sheet)
               </h3>
               <button
                 type="button"
@@ -1360,13 +1313,37 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
 
             <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={labelStyle}>Chọn thiết bị trong Danh mục máy chấm công</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <label style={{ ...labelStyle, marginBottom: 0 }}>Link Google Sheet từ Server Biotime</label>
+                  <a
+                    href={biotimeSheetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontSize: 11.5, color: '#4F46E5', textDecoration: 'none', fontWeight: 600 }}
+                  >
+                    Mở file Google Sheet ↗
+                  </a>
+                </div>
+                <input
+                  type="url"
+                  value={biotimeSheetUrl}
+                  onChange={(e) => setBiotimeSheetUrl(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  style={{ ...inputStyle, fontFamily: 'monospace', fontSize: 11.5 }}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Chọn máy chấm công trên Biotime</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  {devices.map((dev) => {
-                    const checked = pullDeviceCodes.includes(dev.code);
+                  {[
+                    { code: 'MCC 1', desc: 'Máy chấm công 1 (Biotime)' },
+                    { code: 'MCC 2', desc: 'Máy chấm công 2 (Biotime)' },
+                  ].map((m) => {
+                    const checked = biotimeMachines.includes(m.code);
                     return (
                       <label
-                        key={dev.code}
+                        key={m.code}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -1384,17 +1361,15 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                           checked={checked}
                           onChange={(e) => {
                             if (e.target.checked) {
-                              setPullDeviceCodes((prev) => [...prev, dev.code]);
+                              setBiotimeMachines((prev) => [...prev, m.code]);
                             } else {
-                              setPullDeviceCodes((prev) => prev.filter((x) => x !== dev.code));
+                              setBiotimeMachines((prev) => prev.filter((x) => x !== m.code));
                             }
                           }}
                         />
                         <div>
-                          <div style={{ fontWeight: 700, color: '#0F172A' }}>{dev.code}</div>
-                          <div style={{ fontSize: 11, color: '#64748B' }}>
-                            {dev.endpoint} • {dev.debounceMins}p
-                          </div>
+                          <div style={{ fontWeight: 700, color: '#0F172A' }}>{m.code}</div>
+                          <div style={{ fontSize: 11, color: '#64748B' }}>{m.desc}</div>
                         </div>
                       </label>
                     );
@@ -1430,7 +1405,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                     checked={pullApplyDebounce}
                     onChange={(e) => setPullApplyDebounce(e.target.checked)}
                   />
-                  <span>Tự động lọc quẹt đúp theo `debounce_mins` cấu hình trên từng máy</span>
+                  <span>Tự động lọc quẹt đúp (&lt; 5 phút) trên cùng máy</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
                   <input
@@ -1438,7 +1413,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                     checked={pullApplyDualKey}
                     onChange={(e) => setPullApplyDualKey(e.target.checked)}
                   />
-                  <span>Đối chiếu khóa kép `(device_code::att_code)` sang Mã NV ERP</span>
+                  <span>Tự động đối chiếu Mã NV theo Khóa kép &amp; Mã chấm công nhân viên</span>
                 </label>
               </div>
 
@@ -1456,7 +1431,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#94A3B8', marginBottom: 6 }}>
-                    <Terminal size={12} /> Console tiến trình kéo log
+                    <Terminal size={12} /> Console tiến trình đồng bộ Biotime
                   </div>
                   {pullConsole.map((line, i) => (
                     <div key={i}>{line}</div>
@@ -1488,7 +1463,7 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                 onClick={handleRunPull}
                 className="btn btn-primary btn-sm"
               >
-                {pulling ? 'Đang kéo...' : 'Bắt đầu kéo log'}
+                {pulling ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
               </button>
             </div>
           </div>

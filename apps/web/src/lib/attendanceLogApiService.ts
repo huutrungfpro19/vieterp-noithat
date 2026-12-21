@@ -233,13 +233,31 @@ export const MOCK_ATT_LOGS: AttendanceLogRecord[] = [
   },
 ];
 
+function normDeviceAlias(dev: string): string {
+  const u = dev.trim().toUpperCase();
+  if (u === 'MCC 1' || u === 'MCC-1' || u === 'MCC-X1' || u === 'MC-X1-01') return 'MCC1';
+  if (u === 'MCC 2' || u === 'MCC-2' || u === 'MCC-X2' || u === 'MC-X2-01') return 'MCC2';
+  return u;
+}
+
 export function resolveDualKeyMapping(
   deviceCode: string,
   attCode: string,
   mappings: DeviceMappingItem[],
 ): DeviceMappingItem | null {
   const key = makeDualKey(deviceCode, attCode);
-  return mappings.find((m) => m.dualKey === key && m.status === 'mapped' && m.empCode) || null;
+  const exact = mappings.find((m) => m.dualKey === key && m.status === 'mapped' && m.empCode);
+  if (exact) return exact;
+  const devNorm = normDeviceAlias(deviceCode);
+  return (
+    mappings.find(
+      (m) =>
+        m.status === 'mapped' &&
+        Boolean(m.empCode) &&
+        m.attCode.trim() === attCode.trim() &&
+        normDeviceAlias(m.deviceCode) === devNorm,
+    ) || null
+  );
 }
 
 export function applyDebounceFilter(
@@ -401,8 +419,15 @@ export class AttendanceLogApiService {
         const attCode = String(r.att_code || '');
         const dualKey = makeDualKey(deviceCode, attCode);
         const mapped = resolveDualKeyMapping(deviceCode, attCode, mappings);
-        const empCode = mapped?.empCode || (r.emp_code ? String(r.emp_code) : null);
-        const emp = empCode ? emps.find((e) => String(e.emp_id) === empCode) : null;
+        const empByAtt =
+          !mapped && attCode
+            ? emps.find((e) => String(e.att_code || '').trim() === attCode.trim())
+            : null;
+        const empCode =
+          mapped?.empCode ||
+          (r.emp_code ? String(r.emp_code) : null) ||
+          (empByAtt?.emp_id ? String(empByAtt.emp_id) : null);
+        const emp = empCode ? emps.find((e) => String(e.emp_id) === empCode) : empByAtt;
         const dept = emp ? depts.find((d) => String(d.dept_id) === String(emp.dept_id || '')) : null;
         const checkTime = String(r.check_time || new Date().toISOString());
         const parts = formatDateTimeParts(checkTime);
@@ -441,6 +466,31 @@ export class AttendanceLogApiService {
       }
       return true;
     });
+  }
+
+  static readonly DEFAULT_BIOTIME_SHEET_URL =
+    'https://docs.google.com/spreadsheets/d/1r0ppEvT7ZWqSffLr-rij-zht2DlX8FxLki5nj-Jcr7k/edit?usp=sharing';
+
+  static async syncFromBiotimeSheet(
+    payload: {
+      sheetUrl: string;
+      fromDate: string;
+      toDate: string;
+      machines: string[];
+      applyDebounce: boolean;
+      applyDualKey: boolean;
+    },
+    onSuiteAction?: SuiteActionFn,
+  ): Promise<void> {
+    if (!USE_MOCK_DATA && onSuiteAction) {
+      await onSuiteAction(
+        {
+          action: 'SYNC_BIOTIME_SHEET',
+          ...payload,
+        },
+        'Đã đồng bộ dữ liệu chấm công từ Biotime Google Sheet',
+      );
+    }
   }
 
   static async pullFromDevices(
