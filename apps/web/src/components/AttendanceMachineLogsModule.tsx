@@ -624,11 +624,6 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
             <option value="all">Tất cả máy chấm công</option>
             <option value="MCC 1">MCC 1 — Máy chấm công 1 (Biotime)</option>
             <option value="MCC 2">MCC 2 — Máy chấm công 2 (Biotime)</option>
-            {devices.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.code} — {d.name}
-              </option>
-            ))}
           </select>
 
           <select
@@ -672,15 +667,15 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
         <div className="panel" style={{ padding: '14px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
-              Máy chấm công kết nối
+              Nguồn dữ liệu Biotime
             </span>
-            <Wifi size={16} color="#059669" />
+            <FileSpreadsheet size={16} color="#059669" />
           </div>
           <div style={{ marginTop: 8, display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 24, fontWeight: 700, color: '#059669' }}>
-              {stats.onlineDevices}/{stats.totalDevices}
+            <span style={{ fontSize: 22, fontWeight: 700, color: '#059669' }}>
+              2 máy
             </span>
-            <span style={{ fontSize: 12, color: '#64748B' }}>máy Online</span>
+            <span style={{ fontSize: 12, color: '#64748B' }}>MCC 1 &amp; MCC 2 (Sheet)</span>
           </div>
         </div>
 
@@ -743,72 +738,6 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
             <span style={{ fontSize: 12, color: '#BE123C' }}>cần gán mã NV</span>
           </div>
         </div>
-      </div>
-
-      {/* Quick Device Bar (attendance_devices) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: 10,
-        }}
-      >
-        {devices.map((dev) => {
-          const active = deviceFilter === dev.code;
-          const devLogCount = logs.filter((l) => l.deviceCode === dev.code).length;
-          return (
-            <div
-              key={dev.code}
-              onClick={() => setDeviceFilter(active ? 'all' : dev.code)}
-              className="panel"
-              style={{
-                padding: '10px 14px',
-                cursor: 'pointer',
-                borderColor: active ? '#4F46E5' : undefined,
-                background: active ? '#EEF2FF' : undefined,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: '#4F46E5' }}>
-                  {dev.code}
-                </span>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '1px 7px',
-                    borderRadius: 999,
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    background: dev.status === 'online' ? '#ECFDF5' : '#FFFBEB',
-                    color: dev.status === 'online' ? '#047857' : '#B45309',
-                  }}
-                >
-                  {dev.status === 'online' ? <Wifi size={10} /> : <Wrench size={10} />}
-                  {dev.status === 'online' ? 'Online' : 'Bảo trì'}
-                </span>
-              </div>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', marginTop: 4 }}>
-                {dev.name}
-              </div>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: '#64748B',
-                  marginTop: 4,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span className="mono">{dev.endpoint}</span>
-                <span>
-                  {devLogCount} log • {dev.debounceMins}p
-                </span>
-              </div>
-            </div>
-          );
-        })}
       </div>
 
       {/* Tab 1: Raw Logs */}
