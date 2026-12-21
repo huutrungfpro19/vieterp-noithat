@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import TimeInput24h from '@/components/TimeInput24h';
 import {
   ArrowRight,
   Ban,
@@ -447,8 +448,8 @@ export default function OvertimeRegistrationsModule({ specData, onSuiteAction }:
                 <Info size={14} /> Gợi ý hệ số: <strong>{DAY_TYPE_RATE[fDayType].pct}% ({targetPreview.attCode})</strong> • Cột bảng công đích: <strong>{targetPreview.otGroup}</strong>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                <div><label style={labelStyle}>Bắt đầu</label><input type="time" value={fStart} onChange={(e) => setFStart(e.target.value)} style={inputStyle} /></div>
-                <div><label style={labelStyle}>Kết thúc</label><input type="time" value={fEnd} onChange={(e) => setFEnd(e.target.value)} style={inputStyle} /></div>
+                <div><label style={labelStyle}>Bắt đầu</label><TimeInput24h value={fStart} onChange={setFStart} style={inputStyle} /></div>
+                <div><label style={labelStyle}>Kết thúc</label><TimeInput24h value={fEnd} onChange={setFEnd} style={inputStyle} /></div>
                 <div><label style={labelStyle}>Số giờ dự kiến</label><input type="text" readOnly value={`${planHoursPreview}h`} style={{ ...inputStyle, background: '#F1F5F9', fontWeight: 700 }} /></div>
               </div>
               <div>

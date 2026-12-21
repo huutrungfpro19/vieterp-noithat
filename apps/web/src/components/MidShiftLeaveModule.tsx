@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import TimeInput24h from '@/components/TimeInput24h';
 import {
   AlertTriangle,
   Ban,
@@ -1210,21 +1211,19 @@ export default function MidShiftLeaveModule({ specData, onSuiteAction }: Props) 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>Giờ xin ra ngoài *</label>
-                  <input
-                    type="time"
+                  <TimeInput24h
                     required
                     value={cPlanOut}
-                    onChange={(e) => setCPlanOut(e.target.value)}
+                    onChange={setCPlanOut}
                     style={inputStyle}
                   />
                 </div>
                 <div>
                   <label style={labelStyle}>Giờ xin vào lại *</label>
-                  <input
-                    type="time"
+                  <TimeInput24h
                     required
                     value={cPlanIn}
-                    onChange={(e) => setCPlanIn(e.target.value)}
+                    onChange={setCPlanIn}
                     style={inputStyle}
                   />
                 </div>

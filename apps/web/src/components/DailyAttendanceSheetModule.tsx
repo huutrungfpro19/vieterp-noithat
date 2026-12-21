@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import TimeInput24h from '@/components/TimeInput24h';
 import {
   AlertTriangle,
   Calculator,
@@ -66,19 +67,19 @@ const tdBase: React.CSSProperties = {
 };
 
 export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: Props) {
-  const [rows, setRows] = useState<DailyAttendanceRow[]>(() =>
-    DailyAttendanceApiService.getDailySheet(undefined, specData),
-  );
-
-  useEffect(() => {
-    setRows(DailyAttendanceApiService.getDailySheet(undefined, specData));
-  }, [specData]);
-
   // Filters
   const [selectedDate, setSelectedDate] = useState('2026-12-10');
   const [deptFilter, setDeptFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // all | valid | error | late_early | overtime
   const [search, setSearch] = useState('');
+
+  const [rows, setRows] = useState<DailyAttendanceRow[]>(() =>
+    DailyAttendanceApiService.getDailySheet({ date: '2026-12-10' }, specData),
+  );
+
+  useEffect(() => {
+    setRows(DailyAttendanceApiService.getDailySheet({ date: selectedDate }, specData));
+  }, [specData, selectedDate]);
 
   // Drawer
   const [editingRow, setEditingRow] = useState<DailyAttendanceRow | null>(null);
@@ -191,6 +192,7 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
         selectedDate,
         rows,
         onSuiteAction,
+        specData,
       );
       setRows(next);
       showToast(`Đã tính lại công tự động cho ngày ${selectedDate}`);
@@ -210,6 +212,7 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
         editingRow.id,
         editingRow,
         onSuiteAction,
+        specData,
       );
       setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
       showToast(`Đã lưu & tính lại công cho ${saved.empName}`);
@@ -1092,41 +1095,37 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>Giờ vào (HH:mm)</label>
-                  <input
-                    type="text"
+                  <TimeInput24h
                     value={editingRow.timeIn}
-                    onChange={(e) => setEditingRow({ ...editingRow, timeIn: e.target.value })}
+                    onChange={(v) => setEditingRow({ ...editingRow, timeIn: v })}
                     placeholder="08:00"
                     style={inputStyle}
                   />
                 </div>
                 <div>
                   <label style={labelStyle}>Giờ ra (HH:mm)</label>
-                  <input
-                    type="text"
+                  <TimeInput24h
                     value={editingRow.timeOut}
-                    onChange={(e) => setEditingRow({ ...editingRow, timeOut: e.target.value })}
-                    placeholder="17:30"
+                    onChange={(v) => setEditingRow({ ...editingRow, timeOut: v })}
+                    placeholder="17:00"
                     style={inputStyle}
                   />
                 </div>
                 <div>
                   <label style={labelStyle}>Nghỉ giữa giờ - Ra</label>
-                  <input
-                    type="text"
+                  <TimeInput24h
                     value={editingRow.breakOut}
-                    onChange={(e) => setEditingRow({ ...editingRow, breakOut: e.target.value })}
+                    onChange={(v) => setEditingRow({ ...editingRow, breakOut: v })}
                     placeholder="12:00"
                     style={inputStyle}
                   />
                 </div>
                 <div>
                   <label style={labelStyle}>Nghỉ giữa giờ - Vào</label>
-                  <input
-                    type="text"
+                  <TimeInput24h
                     value={editingRow.breakIn}
-                    onChange={(e) => setEditingRow({ ...editingRow, breakIn: e.target.value })}
-                    placeholder="13:30"
+                    onChange={(v) => setEditingRow({ ...editingRow, breakIn: v })}
+                    placeholder="13:00"
                     style={inputStyle}
                   />
                 </div>

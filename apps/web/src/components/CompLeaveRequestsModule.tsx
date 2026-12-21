@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import TimeInput24h from '@/components/TimeInput24h';
 import {
   AlertTriangle,
   Ban,
@@ -373,8 +374,8 @@ export default function CompLeaveRequestsModule({ specData, onSuiteAction }: Pro
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                 <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Ngày nghỉ</label><input type="date" value={fDate} onChange={(e) => setFDate(e.target.value)} style={inputStyle} /></div>
-                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Từ giờ</label><input type="time" value={fStart} onChange={(e) => setFStart(e.target.value)} style={inputStyle} /></div>
-                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Đến giờ</label><input type="time" value={fEnd} onChange={(e) => setFEnd(e.target.value)} style={inputStyle} /></div>
+                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Từ giờ</label><TimeInput24h value={fStart} onChange={setFStart} style={inputStyle} /></div>
+                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Đến giờ</label><TimeInput24h value={fEnd} onChange={setFEnd} style={inputStyle} /></div>
               </div>
               <div style={{ padding: 8, borderRadius: 8, background: previewExceed ? '#FEF2F2' : '#ECFDF5', color: previewExceed ? '#B91C1C' : '#047857', fontSize: 12, fontWeight: 600 }}>
                 Xin nghỉ: {previewHours}h • Quỹ còn: {previewRemain}h {previewExceed ? '— CẢNH BÁO VƯỢT QUỸ!' : '— Hợp lệ'}

@@ -2,6 +2,8 @@ import type { HrSpecData } from '@/components/HrSuiteModule';
 import type { SuiteActionFn } from './orgApiService';
 import { AttendanceLogApiService } from './attendanceLogApiService';
 import { MobileAttendanceApiService } from './mobileAttendanceApiService';
+import { WorkShiftApiService, type WorkShiftRecord } from './workShiftApiService';
+import { ShiftAssignmentApiService, resolveShiftForCell } from './shiftAssignmentApiService';
 
 export const USE_MOCK_DATA = false;
 
@@ -181,15 +183,110 @@ function getShiftTimes(shiftCode: string): { start: string; end: string; breakMi
   if (u.includes('XSX') || u.includes('CT')) return { start: '07:30', end: '17:00', breakMins: 90 };
   if (u.includes('X2')) return { start: '13:30', end: '22:00', breakMins: 30 };
   if (u.includes('DEM')) return { start: '17:30', end: '21:00', breakMins: 0 };
-  return { start: '08:00', end: '17:30', breakMins: 90 };
+  return { start: '08:00', end: '17:00', breakMins: 60 };
 }
 
-export function recalculateDailyRow(row: DailyAttendanceRow): DailyAttendanceRow {
+function normShiftKey(code: string): string {
+  return (code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function findShiftRecord(shiftCode: string, shifts: WorkShiftRecord[]): WorkShiftRecord | null {
+  const key = normShiftKey(shiftCode);
+  if (!key) return null;
+  return (
+    shifts.find((s) => normShiftKey(s.code) === key || normShiftKey(s.id) === key) || null
+  );
+}
+
+function isTimeInWindow(time: string, from?: string, to?: string): boolean {
+  const t = hhmmToMins(time);
+  const f = hhmmToMins(from || '');
+  const e = hhmmToMins(to || '');
+  if (t === null || f === null || e === null) return false;
+  if (e >= f) return t >= f && t <= e;
+  return t >= f || t <= e;
+}
+
+function classifyPunchesByShift(
+  punches: Array<{ time: string; source: string }>,
+  shift?: WorkShiftRecord | null,
+): {
+  timeIn: string;
+  sourceIn: string;
+  breakOut: string;
+  breakIn: string;
+  timeOut: string;
+  sourceOut: string;
+} {
+  const sorted = [...punches].sort((a, b) => a.time.localeCompare(b.time));
+  if (sorted.length === 0) {
+    return { timeIn: '', sourceIn: '', breakOut: '', breakIn: '', timeOut: '', sourceOut: '' };
+  }
+
+  let inIdx = -1;
+  if (shift?.validInFrom && shift?.validInTo) {
+    inIdx = sorted.findIndex((p) => isTimeInWindow(p.time, shift.validInFrom, shift.validInTo));
+  } else {
+    inIdx = 0;
+  }
+  const timeIn = inIdx >= 0 ? sorted[inIdx].time : '';
+  const sourceIn = inIdx >= 0 ? sorted[inIdx].source : '';
+
+  let breakOut = '';
+  let breakOutIdx = -1;
+  let breakIn = '';
+  let breakInIdx = -1;
+
+  if (!shift?.noBreak) {
+    if (shift?.validBreakOutFrom && shift?.validBreakOutTo) {
+      breakOutIdx = sorted.findIndex(
+        (p, idx) => idx !== inIdx && isTimeInWindow(p.time, shift.validBreakOutFrom, shift.validBreakOutTo),
+      );
+      if (breakOutIdx >= 0) breakOut = sorted[breakOutIdx].time;
+    }
+    if (shift?.validBreakInFrom && shift?.validBreakInTo) {
+      breakInIdx = sorted.findIndex(
+        (p, idx) =>
+          idx !== inIdx &&
+          idx !== breakOutIdx &&
+          (breakOutIdx < 0 || idx > breakOutIdx) &&
+          isTimeInWindow(p.time, shift.validBreakInFrom, shift.validBreakInTo),
+      );
+      if (breakInIdx >= 0) breakIn = sorted[breakInIdx].time;
+    }
+  }
+
+  let outIdx = -1;
+  if (shift?.validOutFrom && shift?.validOutTo) {
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      if (i === inIdx || i === breakOutIdx || i === breakInIdx) continue;
+      if (isTimeInWindow(sorted[i].time, shift.validOutFrom, shift.validOutTo)) {
+        outIdx = i;
+        break;
+      }
+    }
+  } else if (sorted.length > 1) {
+    outIdx = sorted.length - 1;
+  }
+
+  const timeOut = outIdx >= 0 ? sorted[outIdx].time : '';
+  const sourceOut = outIdx >= 0 ? sorted[outIdx].source : '';
+
+  return { timeIn, sourceIn, breakOut, breakIn, timeOut, sourceOut };
+}
+
+export function recalculateDailyRow(
+  row: DailyAttendanceRow,
+  shift?: WorkShiftRecord | null,
+): DailyAttendanceRow {
   const inMins = hhmmToMins(row.timeIn);
   const outMins = hhmmToMins(row.timeOut);
-  const hasDataError = inMins === null || outMins === null || outMins <= inMins;
+  const hasPartialOrInvalid =
+    (inMins !== null && outMins === null) ||
+    (inMins === null && outMins !== null) ||
+    (inMins !== null && outMins !== null && outMins <= inMins);
 
-  if (hasDataError) {
+  if (inMins === null || outMins === null || outMins <= inMins) {
     return {
       ...row,
       workday: 0,
@@ -197,28 +294,41 @@ export function recalculateDailyRow(row: DailyAttendanceRow): DailyAttendanceRow
       lateMins: 0,
       earlyMins: 0,
       deductMins: 0,
-      hasDataError: true,
+      hasDataError: hasPartialOrInvalid,
     };
   }
 
-  const sh = getShiftTimes(row.shiftCode);
-  const shStart = hhmmToMins(sh.start) ?? 480;
-  const shEnd = hhmmToMins(sh.end) ?? 1050;
+  const fallback = getShiftTimes(row.shiftCode);
+  const shStartStr = shift?.start || fallback.start;
+  const shEndStr = shift?.end || fallback.end;
+  const shStart = hhmmToMins(shStartStr) ?? 480;
+  const shEnd = hhmmToMins(shEndStr) ?? 1020;
+  const graceLate = shift?.graceLate ?? 0;
+  const graceEarly = shift?.graceEarly ?? 0;
 
-  const lateMins = Math.max(0, inMins - shStart);
-  const earlyMins = Math.max(0, shEnd - outMins);
+  const rawLate = Math.max(0, inMins - shStart);
+  const rawEarly = Math.max(0, shEnd - outMins);
+  const lateMins = rawLate > graceLate ? rawLate : 0;
+  const earlyMins = rawEarly > graceEarly ? rawEarly : 0;
   const deductMins = lateMins + earlyMins;
 
-  let breakDuration = sh.breakMins;
+  let breakDuration = shift?.noBreak ? 0 : (shift?.breakMins ?? fallback.breakMins);
   const bOut = hhmmToMins(row.breakOut);
   const bIn = hhmmToMins(row.breakIn);
-  if (bOut !== null && bIn !== null && bIn > bOut) {
+  if (!shift?.noBreak && bOut !== null && bIn !== null && bIn > bOut) {
     breakDuration = bIn - bOut;
   }
 
   const workedMins = Math.max(0, outMins - inMins - breakDuration);
   const workHours = Math.round((workedMins / 60) * 100) / 100;
-  const workday = workHours >= 7.5 ? 1.0 : workHours >= 3.5 ? 0.5 : 0.0;
+  const stdWorkday = shift?.workdayValue ?? 1.0;
+  const stdHours = shift?.workHoursValue ?? 8.0;
+  const workday =
+    workHours >= Math.max(0.5, stdHours - 0.5)
+      ? stdWorkday
+      : workHours >= stdHours * 0.45
+        ? Math.round((stdWorkday / 2) * 100) / 100
+        : 0.0;
 
   return {
     ...row,
@@ -227,8 +337,8 @@ export function recalculateDailyRow(row: DailyAttendanceRow): DailyAttendanceRow
     lateMins,
     earlyMins,
     deductMins,
-    calcStart: inMins > shStart ? row.timeIn : sh.start,
-    calcEnd: outMins < shEnd ? row.timeOut : sh.end,
+    calcStart: inMins > shStart ? row.timeIn : shStartStr,
+    calcEnd: outMins < shEnd ? row.timeOut : shEndStr,
     hasDataError: false,
   };
 }
@@ -285,6 +395,69 @@ export class DailyAttendanceApiService {
         hasDataError: Boolean(r.has_data_error),
         isManual: Boolean(r.is_manual),
       }));
+      // Bổ sung các nhân viên có lịch phân ca cho ngày được chọn (kể cả khi chưa đồng bộ / chưa chấm công)
+      if (params?.date && specData) {
+        const targetDate = params.date;
+        const shiftEmployees = ShiftAssignmentApiService.listEmployees(specData);
+        const assignments = ShiftAssignmentApiService.listAssignments(specData);
+        const shiftOptions = ShiftAssignmentApiService.listWorkShifts(specData);
+        const depts = (specData.departments as Array<Record<string, unknown>> | undefined) ?? [];
+        const existingEmpCodes = new Set(
+          list.filter((r) => r.date === targetDate).map((r) => r.empCode),
+        );
+
+        for (const emp of shiftEmployees) {
+          if (!emp.empCode || existingEmpCodes.has(emp.empCode)) continue;
+          const resolved = resolveShiftForCell(emp, targetDate, assignments, shiftOptions);
+          if (!resolved.rule || resolved.shiftCode === 'OFF') continue;
+
+          const deptObj = depts.find((d) => String(d.dept_id) === emp.deptId);
+          const deptName = String(deptObj?.dept_name || emp.deptName || 'Văn phòng');
+          const parentDept =
+            deptName.includes('Xưởng') || deptName.includes('Thi Công') ? 'Sản xuất' : 'Văn phòng';
+
+          list.push({
+            id: `DA-${targetDate.replace(/-/g, '')}-${emp.empCode}`,
+            date: targetDate,
+            parentDept,
+            dept: deptName,
+            empCode: emp.empCode,
+            empName: emp.fullName || emp.empCode,
+            shiftCode: resolved.shiftCode,
+            attTypeCode: 'X',
+            workday: 0,
+            workHours: 0,
+            timeIn: '',
+            breakOut: '',
+            breakIn: '',
+            timeOut: '',
+            sourceIn: '',
+            sourceOut: '',
+            lateMins: 0,
+            earlyMins: 0,
+            deductMins: 0,
+            ot1Nt: 0,
+            ot2Nt: 0,
+            ot1Cn: 0,
+            ot2Cn: 0,
+            ot1Nl: 0,
+            ot2Nl: 0,
+            isSiteOt: false,
+            isTravelOt: false,
+            isCompOt: false,
+            calcStart: '',
+            calcEnd: '',
+            ot2Start: '',
+            ot2End: '',
+            leaveStart: '',
+            leaveEnd: '',
+            isHolidayPay: false,
+            isLeavePay: false,
+            hasDataError: false,
+            isManual: false,
+          });
+        }
+      }
     }
 
     const sorted = [...list].sort(
@@ -335,6 +508,10 @@ export class DailyAttendanceApiService {
 
     const emps = (specData?.employees as Array<Record<string, unknown>> | undefined) ?? [];
     const depts = (specData?.departments as Array<Record<string, unknown>> | undefined) ?? [];
+    const workShifts = specData ? WorkShiftApiService.list(specData) : [];
+    const shiftEmployees = specData ? ShiftAssignmentApiService.listEmployees(specData) : [];
+    const assignments = specData ? ShiftAssignmentApiService.listAssignments(specData) : [];
+    const shiftOptions = specData ? ShiftAssignmentApiService.listWorkShifts(specData) : [];
 
     const punchesByEmp = new Map<
       string,
@@ -354,25 +531,45 @@ export class DailyAttendanceApiService {
       punchesByEmp.set(m.empCode, arr);
     });
 
+    // Tập hợp nhân viên có lịch phân ca trong ngày
+    const scheduledShiftByEmp = new Map<string, string>();
+    for (const emp of shiftEmployees) {
+      if (!emp.empCode) continue;
+      const resolved = resolveShiftForCell(emp, date, assignments, shiftOptions);
+      if (resolved.rule && resolved.shiftCode !== 'OFF') {
+        scheduledShiftByEmp.set(emp.empCode, resolved.shiftCode);
+      }
+    }
+
     const rowMap = new Map<string, DailyAttendanceRow>();
     currentRows
       .filter((r) => r.date === date)
       .forEach((r) => rowMap.set(r.empCode, { ...r }));
 
-    for (const [empCode, punches] of punchesByEmp.entries()) {
+    const allEmpCodes = new Set<string>([
+      ...scheduledShiftByEmp.keys(),
+      ...punchesByEmp.keys(),
+    ]);
+
+    for (const empCode of allEmpCodes) {
       const existing = rowMap.get(empCode);
       if (existing && existing.isManual) continue; // Keep manual HR edits
 
-      const sortedPunches = [...punches].sort((a, b) => a.time.localeCompare(b.time));
-      const first = sortedPunches[0];
-      const last = sortedPunches.length > 1 ? sortedPunches[sortedPunches.length - 1] : null;
-
+      const punches = punchesByEmp.get(empCode) ?? [];
       const empObj = emps.find((e) => String(e.emp_id) === empCode);
       const deptObj = depts.find((d) => String(d.dept_id) === String(empObj?.dept_id || ''));
       const deptName = existing?.dept || String(deptObj?.dept_name || 'Văn phòng');
       const parentDept =
         existing?.parentDept ||
         (deptName.includes('Xưởng') || deptName.includes('Thi Công') ? 'Sản xuất' : 'Văn phòng');
+
+      const assignedShiftCode =
+        scheduledShiftByEmp.get(empCode) ||
+        existing?.shiftCode ||
+        String(empObj?.shift_code || 'CA_HC').replace('-', '_');
+      const shiftRecord = findShiftRecord(assignedShiftCode, workShifts);
+
+      const classified = classifyPunchesByShift(punches, shiftRecord);
 
       const base: DailyAttendanceRow = existing || {
         id: `DA-${date.replace(/-/g, '')}-${empCode}`,
@@ -381,7 +578,7 @@ export class DailyAttendanceApiService {
         dept: deptName,
         empCode,
         empName: String(empObj?.full_name || empCode),
-        shiftCode: String(empObj?.shift_code || 'CA_HC').replace('-', '_'),
+        shiftCode: assignedShiftCode,
         attTypeCode: 'X',
         workday: 0,
         workHours: 0,
@@ -415,13 +612,19 @@ export class DailyAttendanceApiService {
         isManual: false,
       };
 
-      const updated = recalculateDailyRow({
-        ...base,
-        timeIn: first ? first.time : base.timeIn,
-        sourceIn: first ? first.source : base.sourceIn,
-        timeOut: last ? last.time : base.timeOut,
-        sourceOut: last ? last.source : base.sourceOut,
-      });
+      const updated = recalculateDailyRow(
+        {
+          ...base,
+          shiftCode: assignedShiftCode,
+          timeIn: classified.timeIn || base.timeIn,
+          sourceIn: classified.sourceIn || base.sourceIn,
+          breakOut: classified.breakOut || base.breakOut,
+          breakIn: classified.breakIn || base.breakIn,
+          timeOut: classified.timeOut || base.timeOut,
+          sourceOut: classified.sourceOut || base.sourceOut,
+        },
+        shiftRecord,
+      );
 
       rowMap.set(empCode, updated);
     }
@@ -440,8 +643,14 @@ export class DailyAttendanceApiService {
     date: string,
     rows: DailyAttendanceRow[],
     onSuiteAction?: SuiteActionFn,
+    specData?: HrSpecData | null,
   ): Promise<DailyAttendanceRow[]> {
-    const recalculated = rows.map((r) => (r.date === date ? recalculateDailyRow(r) : r));
+    const workShifts = specData ? WorkShiftApiService.list(specData) : [];
+    const recalculated = rows.map((r) => {
+      if (r.date !== date) return r;
+      const shiftRecord = findShiftRecord(r.shiftCode, workShifts);
+      return recalculateDailyRow(r, shiftRecord);
+    });
     if (!USE_MOCK_DATA && onSuiteAction) {
       await onSuiteAction(
         {
@@ -459,8 +668,11 @@ export class DailyAttendanceApiService {
     id: string,
     payload: DailyAttendanceRow,
     onSuiteAction?: SuiteActionFn,
+    specData?: HrSpecData | null,
   ): Promise<DailyAttendanceRow> {
-    const recalculated = recalculateDailyRow({ ...payload, isManual: true });
+    const workShifts = specData ? WorkShiftApiService.list(specData) : [];
+    const shiftRecord = findShiftRecord(payload.shiftCode, workShifts);
+    const recalculated = recalculateDailyRow({ ...payload, isManual: true }, shiftRecord);
     if (!USE_MOCK_DATA && onSuiteAction) {
       await onSuiteAction(
         { action: 'UPDATE_DAILY_SHEET_ROW', sheetId: id, ...recalculated },

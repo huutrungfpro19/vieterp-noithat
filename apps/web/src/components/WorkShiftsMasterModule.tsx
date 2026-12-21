@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import TimeInput24h from '@/components/TimeInput24h';
 import {
   ArrowRight,
   Building2,
@@ -658,11 +659,11 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div className="field">
                   <label>Giờ quét VÀO thực tế</label>
-                  <input className="input" type="time" value={simInTime} onChange={(e) => setSimInTime(e.target.value)} />
+                  <TimeInput24h value={simInTime} onChange={setSimInTime} />
                 </div>
                 <div className="field">
                   <label>Giờ quét RA thực tế</label>
-                  <input className="input" type="time" value={simOutTime} onChange={(e) => setSimOutTime(e.target.value)} />
+                  <TimeInput24h value={simOutTime} onChange={setSimOutTime} />
                 </div>
               </div>
 
@@ -941,60 +942,60 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
                   <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end' }}>
                     <div className="field">
                       <label>Giờ vào ca *</label>
-                      <input className="input" type="time" value={editModal.start} onChange={(e) => setEditModal({ ...editModal, start: e.target.value })} required />
+                      <TimeInput24h value={editModal.start} onChange={(v) => setEditModal({ ...editModal, start: v })} required />
                     </div>
                     <div className="field">
                       <label>Chấm công hợp lệ từ</label>
-                      <input className="input" type="time" value={editModal.validInFrom} onChange={(e) => setEditModal({ ...editModal, validInFrom: e.target.value })} />
+                      <TimeInput24h value={editModal.validInFrom} onChange={(v) => setEditModal({ ...editModal, validInFrom: v })} />
                     </div>
                     <div className="field">
                       <label>đến</label>
-                      <input className="input" type="time" value={editModal.validInTo} onChange={(e) => setEditModal({ ...editModal, validInTo: e.target.value })} />
+                      <TimeInput24h value={editModal.validInTo} onChange={(v) => setEditModal({ ...editModal, validInTo: v })} />
                     </div>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end' }}>
                     <div className="field">
                       <label>Giờ ra ca *</label>
-                      <input className="input" type="time" value={editModal.end} onChange={(e) => setEditModal({ ...editModal, end: e.target.value })} required />
+                      <TimeInput24h value={editModal.end} onChange={(v) => setEditModal({ ...editModal, end: v })} required />
                     </div>
                     <div className="field">
                       <label>Chấm công hợp lệ từ</label>
-                      <input className="input" type="time" value={editModal.validOutFrom} onChange={(e) => setEditModal({ ...editModal, validOutFrom: e.target.value })} />
+                      <TimeInput24h value={editModal.validOutFrom} onChange={(v) => setEditModal({ ...editModal, validOutFrom: v })} />
                     </div>
                     <div className="field">
                       <label>đến</label>
-                      <input className="input" type="time" value={editModal.validOutTo} onChange={(e) => setEditModal({ ...editModal, validOutTo: e.target.value })} />
+                      <TimeInput24h value={editModal.validOutTo} onChange={(v) => setEditModal({ ...editModal, validOutTo: v })} />
                     </div>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end', opacity: editModal.noBreak ? 0.55 : 1 }}>
                     <div className="field">
                       <label>Nghỉ giữa ca từ</label>
-                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.breakStart} onChange={(e) => setEditModal({ ...editModal, breakStart: e.target.value })} />
+                      <TimeInput24h disabled={editModal.noBreak} value={editModal.breakStart} onChange={(v) => setEditModal({ ...editModal, breakStart: v })} />
                     </div>
                     <div className="field">
                       <label>Chấm công hợp lệ từ</label>
-                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakOutFrom} onChange={(e) => setEditModal({ ...editModal, validBreakOutFrom: e.target.value })} />
+                      <TimeInput24h disabled={editModal.noBreak} value={editModal.validBreakOutFrom} onChange={(v) => setEditModal({ ...editModal, validBreakOutFrom: v })} />
                     </div>
                     <div className="field">
                       <label>đến</label>
-                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakOutTo} onChange={(e) => setEditModal({ ...editModal, validBreakOutTo: e.target.value })} />
+                      <TimeInput24h disabled={editModal.noBreak} value={editModal.validBreakOutTo} onChange={(v) => setEditModal({ ...editModal, validBreakOutTo: v })} />
                     </div>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end', opacity: editModal.noBreak ? 0.55 : 1 }}>
                     <div className="field">
                       <label>Nghỉ giữa ca đến</label>
-                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.breakEnd} onChange={(e) => setEditModal({ ...editModal, breakEnd: e.target.value })} />
+                      <TimeInput24h disabled={editModal.noBreak} value={editModal.breakEnd} onChange={(v) => setEditModal({ ...editModal, breakEnd: v })} />
                     </div>
                     <div className="field">
                       <label>Chấm công hợp lệ từ</label>
-                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakInFrom} onChange={(e) => setEditModal({ ...editModal, validBreakInFrom: e.target.value })} />
+                      <TimeInput24h disabled={editModal.noBreak} value={editModal.validBreakInFrom} onChange={(v) => setEditModal({ ...editModal, validBreakInFrom: v })} />
                     </div>
                     <div className="field">
                       <label>đến</label>
-                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakInTo} onChange={(e) => setEditModal({ ...editModal, validBreakInTo: e.target.value })} />
+                      <TimeInput24h disabled={editModal.noBreak} value={editModal.validBreakInTo} onChange={(v) => setEditModal({ ...editModal, validBreakInTo: v })} />
                     </div>
                   </div>
                 </div>
@@ -1068,22 +1069,18 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
                     </label>
                     <div className="field" style={{ opacity: editModal.nightBySystem ? 0.55 : 1 }}>
                       <label>Thời gian làm đêm từ</label>
-                      <input
-                        className="input"
-                        type="time"
+                      <TimeInput24h
                         disabled={editModal.nightBySystem}
                         value={editModal.nightFrom}
-                        onChange={(e) => setEditModal({ ...editModal, nightFrom: e.target.value })}
+                        onChange={(v) => setEditModal({ ...editModal, nightFrom: v })}
                       />
                     </div>
                     <div className="field" style={{ opacity: editModal.nightBySystem ? 0.55 : 1 }}>
                       <label>đến</label>
-                      <input
-                        className="input"
-                        type="time"
+                      <TimeInput24h
                         disabled={editModal.nightBySystem}
                         value={editModal.nightTo}
-                        onChange={(e) => setEditModal({ ...editModal, nightTo: e.target.value })}
+                        onChange={(v) => setEditModal({ ...editModal, nightTo: v })}
                       />
                     </div>
                   </div>

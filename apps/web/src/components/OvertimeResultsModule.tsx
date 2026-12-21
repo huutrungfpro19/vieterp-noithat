@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import TimeInput24h from '@/components/TimeInput24h';
 import {
   AlertTriangle,
   ArrowRight,
@@ -327,8 +328,8 @@ export default function OvertimeResultsModule({ specData, onSuiteAction }: Props
             </div>
             <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Thực tế vào</label><input type="time" value={adjStart} onChange={(e) => setAdjStart(e.target.value)} style={inputStyle} /></div>
-                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Thực tế ra</label><input type="time" value={adjEnd} onChange={(e) => setAdjEnd(e.target.value)} style={inputStyle} /></div>
+                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Thực tế vào</label><TimeInput24h value={adjStart} onChange={setAdjStart} style={inputStyle} /></div>
+                <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Thực tế ra</label><TimeInput24h value={adjEnd} onChange={setAdjEnd} style={inputStyle} /></div>
               </div>
               <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Nguồn thiết bị / Bổ sung</label><input type="text" value={adjDev} onChange={(e) => setAdjDev(e.target.value)} style={inputStyle} /></div>
               <div><label style={{ fontSize: 11.5, fontWeight: 600 }}>Lý do bổ sung log</label><textarea rows={2} value={adjNote} onChange={(e) => setAdjNote(e.target.value)} style={inputStyle} /></div>
