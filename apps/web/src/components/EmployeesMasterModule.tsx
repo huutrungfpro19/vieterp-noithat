@@ -214,12 +214,13 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
       if (viewMode === 'report17' && reportDate && e.joinDate && e.joinDate > reportDate) return false;
       if (!q) return true;
       return (
-        e.code.toLowerCase().includes(q) ||
-        e.name.toLowerCase().includes(q) ||
-        e.phone.toLowerCase().includes(q) ||
-        e.cccd.toLowerCase().includes(q) ||
-        e.position.toLowerCase().includes(q) ||
-        e.attCode.toLowerCase().includes(q)
+        (e.code || '').toLowerCase().includes(q) ||
+        (e.name || '').toLowerCase().includes(q) ||
+        (e.phone || '').toLowerCase().includes(q) ||
+        (e.cccd || '').toLowerCase().includes(q) ||
+        (e.position || '').toLowerCase().includes(q) ||
+        (e.dept || '').toLowerCase().includes(q) ||
+        (e.attCode || '').toLowerCase().includes(q)
       );
     });
   }, [employees, searchTerm, blockFilter, deptFilter, posFilter, genderFilter, statusFilter, viewMode, reportDate]);
@@ -1164,10 +1165,11 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                 {filteredEmployees.map((emp) => {
                   const grpMeta = EMPLOYEE_GROUP_META[emp.group];
                   const stMeta = EMPLOYEE_STATUS_META[emp.status];
+                  const certNoteLower = (emp.certNote || '').toLowerCase();
                   const certWarn =
-                    emp.certNote.toLowerCase().includes('hết hạn') ||
-                    emp.certNote.toLowerCase().includes('chờ cấp') ||
-                    emp.certNote.toLowerCase().includes('thiếu');
+                    certNoteLower.includes('hết hạn') ||
+                    certNoteLower.includes('chờ cấp') ||
+                    certNoteLower.includes('thiếu');
                   return (
                     <tr
                       key={emp.id}
