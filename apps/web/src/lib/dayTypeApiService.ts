@@ -37,7 +37,7 @@ export const DAY_CODE_STYLE: Record<string, { bg: string; color: string; border:
 export const CALENDAR_CYCLE_CODES = ['NORMAL', 'HOLIDAY', 'COMP_OFF', 'WEEKEND'];
 
 export const MOCK_DAY_TYPES: DayTypeRecord[] = [
-  { id: 'DT-01', code: 'NORMAL', name: 'Ngày làm việc bình thường (T2–T6)', group: 'all', stdFactor: 1.0, workPct: 100, otPct: 150, defaultAtt: 'X', note: 'Ngày làm việc tiêu chuẩn T2–T6.' },
+  { id: 'DT-01', code: 'NORMAL', name: 'Ngày làm việc bình thường (T2–T7)', group: 'all', stdFactor: 1.0, workPct: 100, otPct: 150, defaultAtt: 'X', note: 'Ngày làm việc tiêu chuẩn T2–T7.' },
   { id: 'DT-02', code: 'SAT_FULL', name: 'Thứ 7 làm việc cả ngày (Xưởng)', group: 'factory', stdFactor: 1.0, workPct: 100, otPct: 150, defaultAtt: 'X', note: 'Áp dụng khối Xưởng & Công trình.' },
   { id: 'DT-03', code: 'SAT_HALF', name: 'Thứ 7 làm việc nửa ngày sáng (VP)', group: 'office', stdFactor: 0.5, workPct: 100, otPct: 150, defaultAtt: 'X/2', note: 'Áp dụng khối Văn phòng sáng Thứ 7.' },
   { id: 'DT-04', code: 'WEEKEND', name: 'Ngày nghỉ hàng tuần (Chủ nhật)', group: 'all', stdFactor: 0.0, workPct: 200, otPct: 200, defaultAtt: '—', note: 'Nghỉ hàng tuần Chủ nhật; đi làm 200%.' },
