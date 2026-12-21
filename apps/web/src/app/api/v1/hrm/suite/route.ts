@@ -831,10 +831,11 @@ export async function POST(req: NextRequest) {
     const denied = assertPermission(actor, 'users:manage');
     if (denied) return NextResponse.json({ error: denied }, { status: 403 });
 
+    const requestedEmpId = String(body.empId || '').trim();
     const empRes = await sbFetch<unknown[]>('hr_employees?select=emp_id', {
       headers: { Prefer: 'count=exact', Range: '0-0' },
     });
-    const empId = `NV${String((empRes.count ?? 6) + 1).padStart(3, '0')}`;
+    const empId = requestedEmpId || `NV${String((empRes.count ?? 6) + 1).padStart(3, '0')}`;
 
     await sbFetch('hr_employees', {
       method: 'POST',
@@ -843,8 +844,8 @@ export async function POST(req: NextRequest) {
         full_name: String(body.fullName),
         cccd_number: String(body.cccdNumber || `07909${Math.floor(1000000 + Math.random() * 8999999)}`),
         dependents_count: Number(body.dependentsCount ?? 0),
-        phone: String(body.phone || '0901234567'),
-        email: String(body.email || `${empId.toLowerCase()}@noithat-erp.vn`),
+        phone: String(body.phone || ''),
+        email: String(body.email || ''),
         bank_account: String(body.bankAccount || ''),
         bank_code: String(body.bankCode || 'VCB'),
         company_id: String(body.companyId || 'COMP_01'),
@@ -853,7 +854,7 @@ export async function POST(req: NextRequest) {
         join_date: String(body.joinDate || new Date().toISOString().slice(0, 10)),
         status: String(body.status || 'PROBATION'),
         annual_leave_balance: 12.0,
-        manager_id: body.managerId ? String(body.managerId) : 'NV001',
+        manager_id: body.managerId ? String(body.managerId) : null,
         approval: String(body.approval || ''),
         projects: Array.isArray(body.projects) ? body.projects : [],
         shift_code: String(body.shiftCode || 'CA-VP'),
@@ -877,10 +878,20 @@ export async function POST(req: NextRequest) {
     const denied = assertPermission(actor, 'users:manage');
     if (denied) return NextResponse.json({ error: denied }, { status: 403 });
 
-    const empId = String(body.empId || '');
+    const empId = String(body.empId || '').trim();
     if (!empId) return NextResponse.json({ error: 'Thiếu empId.' }, { status: 400 });
+    const newEmpId = body.newEmpId !== undefined ? String(body.newEmpId || '').trim() : '';
 
     const patch: Record<string, unknown> = {};
+    if (newEmpId && newEmpId !== empId) {
+      const existing = await sbFetch<Array<{ emp_id: string }>>(
+        `hr_employees?select=emp_id&emp_id=eq.${encodeURIComponent(newEmpId)}&limit=1`,
+      );
+      if ((existing.data ?? []).length > 0) {
+        return NextResponse.json({ error: `Mã nhân viên "${newEmpId}" đã tồn tại.` }, { status: 400 });
+      }
+      patch.emp_id = newEmpId;
+    }
     if (body.fullName !== undefined) patch.full_name = String(body.fullName);
     if (body.phone !== undefined) patch.phone = String(body.phone);
     if (body.email !== undefined) patch.email = String(body.email);
@@ -905,8 +916,18 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify(patch),
     });
 
-    await sbAudit(actor.name, 'EMPLOYEE_UPDATE', 'HR_EMPLOYEE', empId, `Cập nhật hồ sơ 360° nhân viên ${empId}`);
-    return NextResponse.json({ ok: true });
+    if (newEmpId && newEmpId !== empId) {
+      const encOld = encodeURIComponent(empId);
+      await Promise.all([
+        sbFetch(`hr_attendance_logs?emp_code=eq.${encOld}`, { method: 'PATCH', body: JSON.stringify({ emp_code: newEmpId }) }),
+        sbFetch(`hr_attendance_mappings?emp_id=eq.${encOld}`, { method: 'PATCH', body: JSON.stringify({ emp_id: newEmpId }) }),
+        sbFetch(`hr_daily_attendance_sheets?emp_code=eq.${encOld}`, { method: 'PATCH', body: JSON.stringify({ emp_code: newEmpId }) }),
+        sbFetch(`hr_business_trips?emp_id=eq.${encOld}`, { method: 'PATCH', body: JSON.stringify({ emp_id: newEmpId }) }),
+      ]);
+    }
+
+    await sbAudit(actor.name, 'EMPLOYEE_UPDATE', 'HR_EMPLOYEE', newEmpId || empId, `Cập nhật hồ sơ 360° nhân viên ${newEmpId || empId}`);
+    return NextResponse.json({ ok: true, empId: newEmpId || empId });
   }
 
   if (action === 'QUICK_ASSIGN_ATT_CODE') {

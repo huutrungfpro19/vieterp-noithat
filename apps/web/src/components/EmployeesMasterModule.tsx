@@ -589,6 +589,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
 
       if (editingEmp) {
         await api.update(editingEmp.id, {
+          code: cleanCode,
           name: fName.trim(),
           phone: fPhone.trim(),
           email: fEmail.trim(),
@@ -614,6 +615,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
             it.id === editingEmp.id
               ? {
                   ...it,
+                  id: cleanCode,
                   code: cleanCode,
                   name: fName.trim(),
                   phone: fPhone.trim(),
@@ -642,9 +644,11 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
               : it,
           ),
         );
+        if (selectedId === editingEmp.id) setSelectedId(cleanCode);
         showToast(`Đã cập nhật hồ sơ ${fName.trim()}`);
       } else {
         await api.create({
+          code: cleanCode,
           name: fName.trim(),
           phone: fPhone.trim(),
           email: fEmail.trim(),

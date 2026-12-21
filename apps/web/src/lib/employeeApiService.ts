@@ -428,12 +428,13 @@ export class EmployeeApiService {
     });
   }
 
-  async create(payload: Omit<EmployeeRecord, 'id' | 'code' | 'dept' | 'position' | 'manager'>) {
+  async create(payload: Omit<EmployeeRecord, 'id' | 'code' | 'dept' | 'position' | 'manager'> & { code?: string }) {
     if (payload.email) this.saveExtFields(`email:${payload.email}`, payload);
     if (USE_MOCK_DATA || !this.suiteAction) return;
     await this.suiteAction(
       {
         action: 'CREATE_EMPLOYEE',
+        empId: payload.code,
         fullName: payload.name,
         phone: payload.phone,
         email: payload.email,
@@ -458,12 +459,13 @@ export class EmployeeApiService {
   }
 
   async update(id: string, payload: Partial<EmployeeRecord>) {
-    this.saveExtFields(id, payload);
+    this.saveExtFields(payload.code || id, payload);
     if (USE_MOCK_DATA || !this.suiteAction) return;
     await this.suiteAction(
       {
         action: 'UPDATE_EMPLOYEE_PROFILE',
         empId: id,
+        newEmpId: payload.code,
         fullName: payload.name,
         phone: payload.phone,
         email: payload.email,
