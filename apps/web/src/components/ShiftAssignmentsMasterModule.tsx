@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -32,7 +33,11 @@ interface Props {
   onSuiteAction?: SuiteActionFn;
 }
 
-type ViewMode = 'employees' | 'rules';
+type ViewMode = 'employees' | 'rules' | 'archived';
+
+function isArchivedEmployee(emp: ShiftEmployeeItem): boolean {
+  return emp.employeeStatus === 'inactive' || Boolean(emp.terminationDecision);
+}
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -63,6 +68,19 @@ const labelStyle: React.CSSProperties = {
 export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }: Props) {
   const shifts = useMemo(() => ShiftAssignmentApiService.listWorkShifts(specData), [specData]);
   const employees = useMemo(() => ShiftAssignmentApiService.listEmployees(specData), [specData]);
+
+  const activeEmployees = useMemo(
+    () => employees.filter((e) => !isArchivedEmployee(e)),
+    [employees],
+  );
+  const archivedEmployees = useMemo(
+    () => employees.filter((e) => isArchivedEmployee(e)),
+    [employees],
+  );
+  const archivedEmpCodes = useMemo(
+    () => new Set(archivedEmployees.map((e) => e.empCode)),
+    [archivedEmployees],
+  );
 
   const [assignments, setAssignments] = useState<ShiftAssignmentRecord[]>(() =>
     ShiftAssignmentApiService.listAssignments(specData),
@@ -121,7 +139,7 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
 
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return employees.filter((emp) => {
+    return activeEmployees.filter((emp) => {
       if (deptFilter !== 'all' && emp.deptId !== deptFilter) return false;
       if (q) {
         const hay = `${emp.empCode} ${emp.fullName} ${emp.position} ${emp.deptName}`.toLowerCase();
@@ -133,11 +151,29 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
       }
       return true;
     });
-  }, [employees, deptFilter, search, shiftFilter, referenceDate, assignments, shifts]);
+  }, [activeEmployees, deptFilter, search, shiftFilter, referenceDate, assignments, shifts]);
+
+  const filteredArchivedEmployees = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return archivedEmployees.filter((emp) => {
+      if (deptFilter !== 'all' && emp.deptId !== deptFilter) return false;
+      if (q) {
+        const decNo = emp.terminationDecision?.decNo || '';
+        const hay = `${emp.empCode} ${emp.fullName} ${emp.position} ${emp.deptName} ${decNo}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (shiftFilter !== 'all') {
+        const resolved = resolveShiftForCell(emp, referenceDate, assignments, shifts);
+        if (resolved.shiftCode !== shiftFilter) return false;
+      }
+      return true;
+    });
+  }, [archivedEmployees, deptFilter, search, shiftFilter, referenceDate, assignments, shifts]);
 
   const filteredAssignments = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assignments.filter((a) => {
+      if (a.scope !== 'department' && archivedEmpCodes.has(a.target)) return false;
       if (shiftFilter !== 'all' && a.shiftCode !== shiftFilter) return false;
       if (deptFilter !== 'all') {
         if (a.scope === 'department' && a.target !== deptFilter) return false;
@@ -152,19 +188,23 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
       }
       return true;
     });
-  }, [assignments, shiftFilter, deptFilter, search, employees]);
+  }, [assignments, archivedEmpCodes, shiftFilter, deptFilter, search, employees]);
 
   const stats = useMemo(() => {
-    const t1 = assignments.filter((a) => a.scope === 'department').length;
-    const t2 = assignments.filter((a) => a.scope === 'employee').length;
-    const t3 = assignments.filter((a) => a.scope === 'exception').length;
+    const activeRules = assignments.filter(
+      (a) => a.scope === 'department' || !archivedEmpCodes.has(a.target),
+    );
+    const t1 = activeRules.filter((a) => a.scope === 'department').length;
+    const t2 = activeRules.filter((a) => a.scope === 'employee').length;
+    const t3 = activeRules.filter((a) => a.scope === 'exception').length;
     return {
-      totalEmployees: employees.length,
+      totalEmployees: activeEmployees.length,
+      archivedCount: archivedEmployees.length,
       t1,
       t2,
       t3,
     };
-  }, [assignments, employees]);
+  }, [assignments, archivedEmpCodes, activeEmployees.length, archivedEmployees.length]);
 
   const openEmployeeDrawer = (employee: ShiftEmployeeItem) => {
     const resolved = resolveShiftForCell(employee, referenceDate, assignments, shifts);
@@ -500,6 +540,27 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
             >
               Quy tắc 3 tầng
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('archived')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                background: viewMode === 'archived' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'archived' ? '#B45309' : '#475569',
+                boxShadow: viewMode === 'archived' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              }}
+            >
+              <Archive size={12} />
+              Lưu trữ ({stats.archivedCount})
+            </button>
           </div>
 
           <button
@@ -633,6 +694,12 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                   const cell = resolveShiftForCell(emp, referenceDate, assignments, shifts);
                   const shObj = shifts.find((s) => s.code === cell.shiftCode);
                   const isOff = cell.shiftCode === 'OFF';
+                  const personalRule =
+                    cell.rule && cell.rule.scope !== 'department'
+                      ? cell.rule
+                      : assignments.find(
+                          (a) => a.target === emp.empCode && a.scope !== 'department',
+                        ) || null;
                   const tierBadge =
                     cell.tier === 3
                       ? SCOPE_META.exception
@@ -719,14 +786,39 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                         {cell.rule?.note || '—'}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          onClick={() => openEmployeeDrawer(emp)}
-                          className="btn btn-secondary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                        >
-                          <Edit3 size={12} /> Điều chỉnh
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => openEmployeeDrawer(emp)}
+                            className="btn btn-secondary btn-sm"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <Edit3 size={12} /> Điều chỉnh
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!personalRule}
+                            onClick={() => personalRule && setDeleteTarget(personalRule)}
+                            title={
+                              personalRule
+                                ? `Xóa phân ca riêng (${personalRule.shiftCode})`
+                                : 'Đang dùng ca mặc định bộ phận / hồ sơ'
+                            }
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              color: personalRule ? '#BE123C' : '#94A3B8',
+                              background: personalRule ? '#FFF1F2' : '#F8FAFC',
+                              borderColor: personalRule ? '#FECDD3' : '#E2E8F0',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              cursor: personalRule ? 'pointer' : 'not-allowed',
+                              opacity: personalRule ? 1 : 0.7,
+                            }}
+                          >
+                            <Trash2 size={12} /> Xóa
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -859,6 +951,178 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', color: '#94A3B8', padding: 28 }}>
                       Chưa có quy tắc phân ca nào phù hợp.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* View 3: Archived Shift Assignments (Resigned / Terminated Employees) */}
+      {viewMode === 'archived' && (
+        <div className="panel" style={{ overflow: 'hidden' }}>
+          <div
+            className="panel-header"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '12px 16px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                color: '#0F172A',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Archive size={15} color="#B45309" /> Lưu trữ phân ca — Đã có quyết định nghỉ việc (
+              {filteredArchivedEmployees.length})
+            </span>
+            <span style={{ fontSize: 12, color: '#64748B' }}>
+              Nhân sự đã có QĐ nghỉ việc hoặc ngừng hoạt động được tự động chuyển sang lưu trữ
+            </span>
+          </div>
+
+          <div className="table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Nhân sự &amp; Bộ phận</th>
+                  <th>Quyết định nghỉ việc</th>
+                  <th>Ca làm việc lưu trữ</th>
+                  <th>Thời gian áp dụng</th>
+                  <th>Ghi chú</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredArchivedEmployees.map((emp) => {
+                  const cell = resolveShiftForCell(emp, referenceDate, assignments, shifts);
+                  const shObj = shifts.find((s) => s.code === cell.shiftCode);
+                  const isOff = cell.shiftCode === 'OFF';
+                  const personalRule =
+                    cell.rule && cell.rule.scope !== 'department'
+                      ? cell.rule
+                      : assignments.find(
+                          (a) => a.target === emp.empCode && a.scope !== 'department',
+                        ) || null;
+
+                  return (
+                    <tr key={emp.empCode}>
+                      <td>
+                        <div style={{ fontWeight: 600, color: '#0F172A' }}>{emp.fullName}</div>
+                        <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                          <span className="mono">{emp.empCode}</span> • {emp.deptName}
+                        </div>
+                      </td>
+                      <td>
+                        {emp.terminationDecision ? (
+                          <div>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                background: '#FEF3C7',
+                                color: '#B45309',
+                                border: '1px solid #FDE68A',
+                              }}
+                            >
+                              {emp.terminationDecision.decNo}
+                            </span>
+                            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>
+                              Nghỉ từ: {emp.terminationDecision.lastWorkDate || '—'}
+                            </div>
+                          </div>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: '#F1F5F9',
+                              color: '#475569',
+                              border: '1px solid #CBD5E1',
+                            }}
+                          >
+                            Đã nghỉ việc
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '3px 10px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            background: isOff ? '#F8FAFC' : shObj?.bg || '#EFF6FF',
+                            color: isOff ? '#64748B' : shObj?.color || '#1D4ED8',
+                            border: `1px solid ${isOff ? '#E2E8F0' : shObj?.border || '#BFDBFE'}`,
+                          }}
+                        >
+                          {personalRule ? personalRule.shiftCode : cell.shiftCode}
+                        </span>
+                        <span style={{ fontSize: 11.5, color: '#64748B', marginLeft: 8 }}>
+                          {cell.shiftName}
+                        </span>
+                      </td>
+                      <td className="mono" style={{ fontSize: 12 }}>
+                        {personalRule
+                          ? `${personalRule.startDate} → ${personalRule.endDate ? personalRule.endDate : 'Lâu dài'}`
+                          : cell.rule
+                          ? `${cell.rule.startDate} → ${cell.rule.endDate ? cell.rule.endDate : 'Lâu dài'}`
+                          : 'Mặc định'}
+                      </td>
+                      <td style={{ fontSize: 12.5, color: '#475569' }}>
+                        {personalRule?.note || cell.rule?.note || '—'}
+                      </td>
+                      <td>
+                        {personalRule ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(personalRule)}
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              color: '#BE123C',
+                              background: '#FFF1F2',
+                              borderColor: '#FECDD3',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Trash2 size={12} /> Xóa phân ca
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: 11.5, color: '#94A3B8' }}>Đã lưu trữ</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredArchivedEmployees.length === 0 && (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', color: '#94A3B8', padding: 28 }}>
+                      Chưa có nhân sự nào có quyết định nghỉ việc cần lưu trữ phân ca.
                     </td>
                   </tr>
                 )}
@@ -1112,7 +1376,7 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                     if (nextScope === 'department') {
                       setMTarget(deptOptions[0]?.id || '');
                     } else {
-                      setMTarget(employees[0]?.empCode || '');
+                      setMTarget(activeEmployees[0]?.empCode || '');
                     }
                   }}
                   style={inputStyle}
@@ -1146,7 +1410,7 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
                     onChange={(e) => setMTarget(e.target.value)}
                     style={inputStyle}
                   >
-                    {employees.map((emp) => (
+                    {activeEmployees.map((emp) => (
                       <option key={emp.empCode} value={emp.empCode}>
                         {emp.empCode} — {emp.fullName} ({emp.deptName})
                       </option>

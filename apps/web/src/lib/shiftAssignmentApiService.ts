@@ -22,6 +22,12 @@ export interface ShiftEmployeeItem {
   deptId: string;
   deptName: string;
   defaultShiftCode: string;
+  employeeStatus?: string;
+  terminationDecision?: {
+    decNo: string;
+    lastWorkDate: string;
+    status: string;
+  } | null;
 }
 
 export interface ShiftAssignmentRecord {
@@ -428,20 +434,35 @@ export class ShiftAssignmentApiService {
     const emps = (specData?.employees as Array<Record<string, unknown>> | undefined) ?? [];
     const depts = (specData?.departments as Array<Record<string, unknown>> | undefined) ?? [];
     const positions = (specData?.positions as Array<Record<string, unknown>> | undefined) ?? [];
+    const terminations = specData?.terminationDecisions ?? [];
     if (!emps.length) return [...MOCK_EMPLOYEES];
 
     return emps.map((e) => {
+      const empCode = String(e.emp_id || '');
       const deptId = String(e.dept_id || '');
       const deptObj = depts.find((d) => String(d.dept_id) === deptId);
       const posObj = positions.find((p) => String(p.position_id) === String(e.position_id || ''));
       const rawShift = String(e.shift_code || 'CA_HC').replace('-', '_');
+      const td = terminations.find(
+        (t) =>
+          String(t.emp_code || '').trim().toUpperCase() === empCode.trim().toUpperCase() &&
+          t.status !== 'cancelled',
+      );
       return {
-        empCode: String(e.emp_id || ''),
+        empCode,
         fullName: String(e.full_name || ''),
         position: String(posObj?.position_name || 'Nhân viên'),
         deptId,
         deptName: String(deptObj?.dept_name || deptId || 'Chưa phân bộ phận'),
         defaultShiftCode: rawShift,
+        employeeStatus: String(e.status || 'active'),
+        terminationDecision: td
+          ? {
+              decNo: String(td.dec_no || ''),
+              lastWorkDate: td.last_work_date ? String(td.last_work_date).slice(0, 10) : '',
+              status: String(td.status || 'pending'),
+            }
+          : null,
       };
     });
   }
