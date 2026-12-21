@@ -248,9 +248,18 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
   const selectedShift = selectedId ? shiftMap.get(selectedId) ?? null : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        height: 'calc(100vh - 104px)',
+        minHeight: 520,
+        overflow: 'hidden',
+      }}
+    >
       {/* 1. COMPACT TOP HEADER */}
-      <div className="panel">
+      <div className="panel" style={{ flexShrink: 0 }}>
         <div className="panel-header" style={{ flexWrap: 'wrap', gap: 8, padding: '10px 14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div
@@ -371,7 +380,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       </div>
 
       {/* 2. KPI STRIP (4 CARDS) */}
-      <div className="kpi-grid">
+      <div className="kpi-grid" style={{ flexShrink: 0 }}>
         <div className="kpi-card">
           <div className="kpi-label">Tổng ca làm việc chuẩn</div>
           <div className="kpi-value">{kpi.total} ca</div>
@@ -400,164 +409,160 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
         </div>
       </div>
 
-      {/* 3. VIEW 1 — KHUNG CA & TIMELINE */}
+      {/* 3. VIEW 1 — DANH SÁCH CA LÀM VIỆC */}
       {viewMode === 'timeline' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div
+          className="panel"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            className="panel-header"
+            style={{
+              flexShrink: 0,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '10px 14px',
+            }}
+          >
             <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-              Hiển thị <strong>{filteredShifts.length}</strong> khung ca làm việc
+              Danh sách Ca làm việc (<strong>{filteredShifts.length}</strong> khung ca)
             </span>
             <button type="button" className="btn btn-secondary btn-sm" onClick={copyJson}>
               <Copy size={13} /> Copy JSON (NocoBase)
             </button>
           </div>
 
-          <div className="grid-3" style={{ gap: 16 }}>
-            {filteredShifts.map((s) => {
-              const gm = SHIFT_GROUP_META[s.group];
-              const netHours = calcNetHours(s.start, s.end, s.breakMins);
-              const startM = timeToMins(s.start);
-              let endM = timeToMins(s.end);
-              if (endM <= startM) endM += 24 * 60;
-              const leftPct = (startM / (24 * 60)) * 100;
-              const widthPct = Math.min(100 - leftPct, ((endM - startM) / (24 * 60)) * 100);
-
-              const brStartM = timeToMins(s.breakStart);
-              const brLeftPct = (brStartM / (24 * 60)) * 100;
-              const brWidthPct = (s.breakMins / (24 * 60)) * 100;
-
-              return (
-                <div
-                  key={s.id}
-                  onClick={() => {
-                    setSelectedId(s.id);
-                    setDrawerOpen(true);
-                  }}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: 12,
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    boxShadow: 'var(--shadow-sm)',
-                  }}
-                >
-                  <div style={{ height: 5, background: gm.color }} />
-
-                  <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                        <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 6, background: '#f1f5f9' }}>
-                          {s.code}
-                        </span>
-                        <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: gm.bg, color: gm.badgeText }}>
-                          {gm.shortLabel}
-                        </span>
-                      </div>
-                      <div style={{ fontWeight: 700, fontSize: 15, color: '#0f172a' }}>{s.name}</div>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}>
-                        <strong className="mono">{s.start} – {s.end}</strong> • Thực làm: <strong>{netHours}h</strong>
-                      </div>
-                    </div>
-
-                    {/* 24h Timeline Bar */}
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#94a3b8', marginBottom: 3 }}>
-                        <span>00h</span>
-                        <span>06h</span>
-                        <span>12h</span>
-                        <span>18h</span>
-                        <span>24h</span>
-                      </div>
-                      <div style={{ position: 'relative', height: 10, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            bottom: 0,
-                            left: `${leftPct}%`,
-                            width: `${widthPct}%`,
-                            background: gm.color,
-                            borderRadius: 999,
-                          }}
-                        />
-                        {s.breakMins > 0 && (
-                          <div
-                            title={`Nghỉ giữa ca: ${s.breakStart} (${s.breakMins}p)`}
-                            style={{
-                              position: 'absolute',
-                              top: 1,
-                              bottom: 1,
-                              left: `${brLeftPct}%`,
-                              width: `${brWidthPct}%`,
-                              background: '#ffffff',
-                              opacity: 0.85,
-                              borderRadius: 999,
-                            }}
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 3-metric grid */}
-                    <div
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2, background: '#F8FAFC' }}>
+                <tr>
+                  <th style={{ textAlign: 'left', padding: '10px 14px' }}>Mã ca</th>
+                  <th style={{ textAlign: 'left', padding: '10px 14px' }}>Tên ca làm việc</th>
+                  <th style={{ textAlign: 'left', padding: '10px 14px' }}>Khối</th>
+                  <th style={{ textAlign: 'left', padding: '10px 14px' }}>Khung giờ</th>
+                  <th style={{ textAlign: 'right', padding: '10px 14px' }}>Thực làm</th>
+                  <th style={{ textAlign: 'right', padding: '10px 14px' }}>Nghỉ giữa ca</th>
+                  <th style={{ textAlign: 'right', padding: '10px 14px' }}>Trễ tối đa</th>
+                  <th style={{ textAlign: 'right', padding: '10px 14px' }}>Phụ cấp</th>
+                  <th style={{ textAlign: 'right', padding: '10px 14px' }}>Nhân sự</th>
+                  <th style={{ textAlign: 'right', padding: '10px 14px' }}>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredShifts.map((s) => {
+                  const gm = SHIFT_GROUP_META[s.group];
+                  const netHours = calcNetHours(s.start, s.end, s.breakMins);
+                  const active = selectedId === s.id && drawerOpen;
+                  return (
+                    <tr
+                      key={s.id}
+                      onClick={() => {
+                        setSelectedId(s.id);
+                        setDrawerOpen(true);
+                      }}
                       style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(3, 1fr)',
-                        gap: 8,
-                        padding: '8px 10px',
-                        borderRadius: 9,
-                        background: '#f8fafc',
-                        border: '1px solid #f1f5f9',
-                        textAlign: 'center',
+                        cursor: 'pointer',
+                        borderBottom: '1px solid #F1F5F9',
+                        background: active ? '#EEF2FF' : '#FFFFFF',
                       }}
                     >
-                      <div>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Nghỉ ca</div>
-                        <div className="mono" style={{ fontWeight: 700, fontSize: 12, marginTop: 2 }}>{s.breakMins}p</div>
-                      </div>
-                      <div style={{ borderLeft: '1px solid #e2e8f0', borderRight: '1px solid #e2e8f0' }}>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Trễ tối đa</div>
-                        <div className="mono" style={{ fontWeight: 700, fontSize: 12, marginTop: 2 }}>{s.graceLate}p</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Phụ cấp</div>
-                        <div className="mono" style={{ fontWeight: 700, fontSize: 12, color: '#059669', marginTop: 2 }}>{s.mealAllowanceK}k</div>
-                      </div>
-                    </div>
-                  </div>
+                      <td style={{ padding: '10px 14px' }}>
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: 6,
+                            background: '#F1F5F9',
+                            color: '#0F172A',
+                          }}
+                        >
+                          {s.code}
+                        </span>
+                      </td>
+                      <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>{s.name}</td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            background: gm.bg,
+                            color: gm.badgeText,
+                          }}
+                        >
+                          {gm.shortLabel}
+                        </span>
+                      </td>
+                      <td className="mono" style={{ padding: '10px 14px', fontWeight: 600, color: '#334155' }}>
+                        {s.start} – {s.end}
+                      </td>
+                      <td className="mono" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700 }}>
+                        {netHours}h
+                      </td>
+                      <td className="mono" style={{ padding: '10px 14px', textAlign: 'right', color: '#475569' }}>
+                        {s.breakMins > 0 ? `${s.breakStart} (${s.breakMins}p)` : '0p'}
+                      </td>
+                      <td className="mono" style={{ padding: '10px 14px', textAlign: 'right', color: '#475569' }}>
+                        {s.graceLate}p
+                      </td>
+                      <td className="mono" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>
+                        {s.mealAllowanceK}k
+                      </td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', color: '#475569' }}>
+                        <strong>{s.assignedCount}</strong> NV
+                      </td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>
+                        <span style={{ color: '#4F46E5', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          Chi tiết <ArrowRight size={12} />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredShifts.length === 0 && (
+                  <tr>
+                    <td colSpan={10} style={{ padding: 32, textAlign: 'center', color: '#64748B' }}>
+                      Không tìm thấy ca làm việc phù hợp.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
 
-                  <div
-                    style={{
-                      padding: '9px 16px',
-                      background: '#f8fafc',
-                      borderTop: '1px solid var(--border-color)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontSize: 12,
-                    }}
-                  >
-                    <span style={{ color: 'var(--text-secondary)' }}>
-                      <Users size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
-                      <strong>{s.assignedCount}</strong> nhân sự phân ca
-                    </span>
-                    <span style={{ color: '#4f46e5', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                      Chi tiết <ArrowRight size={12} />
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+          <div
+            style={{
+              flexShrink: 0,
+              padding: '8px 14px',
+              background: '#F8FAFC',
+              borderTop: '1px solid var(--border-color)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: 12,
+              color: '#64748B',
+            }}
+          >
+            <span>Tổng cộng {filteredShifts.length} khung ca làm việc</span>
+            <span>Bấm vào một dòng để xem chi tiết hoặc chỉnh sửa</span>
           </div>
         </div>
       )}
 
       {/* 5. VIEW 2 — GIẢ LẬP TÍNH CÔNG & OT */}
       {viewMode === 'simulator' && simShift && simResult && (
-        <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 4 }}>
+          <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
           <div className="panel">
             <div className="panel-header">
               <h3 className="panel-title" style={{ margin: 0, fontSize: 15 }}>
@@ -673,6 +678,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         </div>
       )}
