@@ -48,7 +48,8 @@ const labelStyle: React.CSSProperties = {
 };
 
 const thBase: React.CSSProperties = {
-  border: '1px solid #CBD5E1',
+  borderRight: '1px solid #CBD5E1',
+  borderBottom: '1px solid #CBD5E1',
   background: '#F1F5F9',
   color: '#1E293B',
   fontSize: 11,
@@ -59,7 +60,8 @@ const thBase: React.CSSProperties = {
 };
 
 const tdBase: React.CSSProperties = {
-  border: '1px solid #E2E8F0',
+  borderRight: '1px solid #E2E8F0',
+  borderBottom: '1px solid #E2E8F0',
   padding: '6px 7px',
   fontSize: 12,
   whiteSpace: 'nowrap',
@@ -603,20 +605,20 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto', width: '100%' }}>
-          <table style={{ borderCollapse: 'collapse', width: 'max-content', minWidth: '100%' }}>
-            <thead>
+        <div style={{ overflow: 'auto', width: '100%', maxHeight: 'calc(100vh - 220px)', minHeight: 360 }}>
+          <table style={{ borderCollapse: 'separate', borderSpacing: 0, width: 'max-content', minWidth: '100%' }}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 25, background: '#F1F5F9' }}>
               {/* Header Row 1 */}
               <tr>
                 <th
                   rowSpan={3}
-                  style={{ ...thBase, position: 'sticky', left: 0, zIndex: 20, minWidth: 92 }}
+                  style={{ ...thBase, position: 'sticky', left: 0, zIndex: 30, minWidth: 92 }}
                 >
                   Ngày
                 </th>
                 <th
                   rowSpan={3}
-                  style={{ ...thBase, position: 'sticky', left: 92, zIndex: 20, minWidth: 85 }}
+                  style={{ ...thBase, position: 'sticky', left: 92, zIndex: 30, minWidth: 85 }}
                 >
                   Mã nhân viên
                 </th>
@@ -626,7 +628,7 @@ export default function DailyAttendanceSheetModule({ specData, onSuiteAction }: 
                     ...thBase,
                     position: 'sticky',
                     left: 177,
-                    zIndex: 20,
+                    zIndex: 30,
                     minWidth: 155,
                     boxShadow: '2px 0 4px rgba(15,23,42,0.06)',
                   }}
