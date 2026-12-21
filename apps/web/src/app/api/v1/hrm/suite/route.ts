@@ -2139,6 +2139,29 @@ export async function POST(req: NextRequest) {
     const shiftId = String(body.shiftId || (rawCode ? rawCode.replace(/[^A-Z0-9]/g, '_') : `CA_${Date.now().toString().slice(-4)}`)).toUpperCase();
     const startT = String(body.start || body.startTime || '08:00');
     const endT = String(body.end || body.endTime || '17:30');
+    const extConfig = {
+      name2: String(body.name2 || ''),
+      validInFrom: String(body.validInFrom || '05:00'),
+      validInTo: String(body.validInTo || '10:00'),
+      validOutFrom: String(body.validOutFrom || '13:30'),
+      validOutTo: String(body.validOutTo || '23:00'),
+      validBreakOutFrom: String(body.validBreakOutFrom || '10:01'),
+      validBreakOutTo: String(body.validBreakOutTo || '12:30'),
+      breakEnd: String(body.breakEnd || '13:00'),
+      validBreakInFrom: String(body.validBreakInFrom || '12:30'),
+      validBreakInTo: String(body.validBreakInTo || '14:20'),
+      dayTypeCode: String(body.dayTypeCode || 'HC'),
+      workdayValue: Number(body.workdayValue ?? body.standardWorkDay ?? 1),
+      workHoursValue: Number(body.workHoursValue ?? 8),
+      nightBySystem: Boolean(body.nightBySystem ?? false),
+      nightFrom: String(body.nightFrom || '22:00'),
+      nightTo: String(body.nightTo || '06:00'),
+      nightBonusPct: Number(body.nightBonusPct ?? 0),
+      compWholeShift: Boolean(body.compWholeShift ?? false),
+      compOvertime: Boolean(body.compOvertime ?? false),
+      unitId: String(body.unitId || 'Công Ty Sĩ Tấn'),
+      noBreak: Boolean(body.noBreak ?? false),
+    };
     await sbFetch('att_shifts', {
       method: 'POST',
       body: JSON.stringify({
@@ -2146,8 +2169,8 @@ export async function POST(req: NextRequest) {
         shift_name: String(body.name || body.shiftName),
         start_time: startT.length === 5 ? `${startT}:00` : startT,
         end_time: endT.length === 5 ? `${endT}:00` : endT,
-        break_minutes: Number(body.breakMins ?? body.breakMinutes ?? 90),
-        standard_work_day: Number(body.standardWorkDay ?? 1),
+        break_minutes: Number(body.breakMins ?? body.breakMinutes ?? 60),
+        standard_work_day: Number(body.workdayValue ?? body.standardWorkDay ?? 1),
         code: rawCode || shiftId,
         shift_group: String(body.group || 'office'),
         break_start: String(body.breakStart || '12:00'),
@@ -2157,6 +2180,7 @@ export async function POST(req: NextRequest) {
         meal_allowance_k: Number(body.mealAllowanceK ?? 35),
         depts: Array.isArray(body.depts) ? body.depts : [],
         note: String(body.note || ''),
+        ext_config: extConfig,
       }),
     });
     await sbAudit(actor.name, 'SHIFT_CREATE', 'ATT_SHIFT', shiftId, `Thêm ca làm việc ${body.name || body.shiftName}`);
@@ -2183,12 +2207,51 @@ export async function POST(req: NextRequest) {
     }
     if (body.breakStart !== undefined) patch.break_start = String(body.breakStart);
     if (body.breakMins !== undefined) patch.break_minutes = Number(body.breakMins);
+    if (body.workdayValue !== undefined) patch.standard_work_day = Number(body.workdayValue);
     if (body.graceLate !== undefined) patch.grace_late = Number(body.graceLate);
     if (body.graceEarly !== undefined) patch.grace_early = Number(body.graceEarly);
     if (body.otStartAfter !== undefined) patch.ot_start_after = Number(body.otStartAfter);
     if (body.mealAllowanceK !== undefined) patch.meal_allowance_k = Number(body.mealAllowanceK);
     if (body.depts !== undefined) patch.depts = Array.isArray(body.depts) ? body.depts : [];
     if (body.note !== undefined) patch.note = String(body.note);
+
+    const extKeys = [
+      'name2',
+      'validInFrom',
+      'validInTo',
+      'validOutFrom',
+      'validOutTo',
+      'validBreakOutFrom',
+      'validBreakOutTo',
+      'breakEnd',
+      'validBreakInFrom',
+      'validBreakInTo',
+      'dayTypeCode',
+      'workdayValue',
+      'workHoursValue',
+      'nightBySystem',
+      'nightFrom',
+      'nightTo',
+      'nightBonusPct',
+      'compWholeShift',
+      'compOvertime',
+      'unitId',
+      'noBreak',
+    ] as const;
+    if (extKeys.some((k) => body[k] !== undefined)) {
+      const existingRes = await sbFetch<Record<string, unknown>[]>(
+        `att_shifts?shift_id=eq.${encodeURIComponent(shiftId)}&select=ext_config`,
+      ).catch(() => ({ data: [] as Record<string, unknown>[], count: null }));
+      const prevExt =
+        existingRes.data?.[0]?.ext_config && typeof existingRes.data[0].ext_config === 'object'
+          ? (existingRes.data[0].ext_config as Record<string, unknown>)
+          : {};
+      const nextExt: Record<string, unknown> = { ...prevExt };
+      for (const k of extKeys) {
+        if (body[k] !== undefined) nextExt[k] = body[k];
+      }
+      patch.ext_config = nextExt;
+    }
 
     await sbFetch(`att_shifts?shift_id=eq.${encodeURIComponent(shiftId)}`, {
       method: 'PATCH',

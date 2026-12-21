@@ -292,6 +292,7 @@ export interface HrSpecData {
     meal_allowance_k?: number;
     depts?: string[];
     note?: string;
+    ext_config?: Record<string, unknown>;
   }[];
   rawLogs: { log_id: string; emp_id: string; check_time: string; source_type: string; gps_coords: string }[];
   attRequests: {

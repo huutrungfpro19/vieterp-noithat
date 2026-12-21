@@ -9,11 +9,32 @@ export interface WorkShiftRecord {
   id: string;
   code: string;
   name: string;
+  name2?: string;
   group: ShiftGroup;
   start: string; // HH:mm
   end: string; // HH:mm
+  validInFrom?: string;
+  validInTo?: string;
+  validOutFrom?: string;
+  validOutTo?: string;
   breakStart: string; // HH:mm
+  breakEnd?: string; // HH:mm
+  validBreakOutFrom?: string;
+  validBreakOutTo?: string;
+  validBreakInFrom?: string;
+  validBreakInTo?: string;
   breakMins: number;
+  dayTypeCode?: string;
+  workdayValue?: number;
+  workHoursValue?: number;
+  nightBySystem?: boolean;
+  nightFrom?: string;
+  nightTo?: string;
+  nightBonusPct?: number;
+  compWholeShift?: boolean;
+  compOvertime?: boolean;
+  unitId?: string;
+  noBreak?: boolean;
   graceLate: number;
   graceEarly: number;
   otStartAfter: number;
@@ -148,15 +169,37 @@ export const WorkShiftApiService = {
         return sn.includes(code.toLowerCase()) || sn === s.shift_name.toLowerCase();
       }).length;
 
+      const ext = (s.ext_config && typeof s.ext_config === 'object' ? s.ext_config : {}) as Record<string, unknown>;
       return {
         id: s.shift_id,
         code,
         name: s.shift_name,
+        name2: String(ext.name2 ?? ''),
         group,
         start: (s.start_time || '08:00:00').slice(0, 5),
         end: (s.end_time || '17:30:00').slice(0, 5),
+        validInFrom: String(ext.validInFrom ?? '05:00'),
+        validInTo: String(ext.validInTo ?? '10:00'),
+        validOutFrom: String(ext.validOutFrom ?? '13:30'),
+        validOutTo: String(ext.validOutTo ?? '23:00'),
         breakStart: (s.break_start || '12:00').slice(0, 5),
-        breakMins: Number(s.break_minutes ?? 90),
+        breakEnd: String(ext.breakEnd ?? '13:00'),
+        validBreakOutFrom: String(ext.validBreakOutFrom ?? '10:01'),
+        validBreakOutTo: String(ext.validBreakOutTo ?? '12:30'),
+        validBreakInFrom: String(ext.validBreakInFrom ?? '12:30'),
+        validBreakInTo: String(ext.validBreakInTo ?? '14:20'),
+        breakMins: Number(s.break_minutes ?? 60),
+        dayTypeCode: String(ext.dayTypeCode ?? 'HC'),
+        workdayValue: Number(ext.workdayValue ?? s.standard_work_day ?? 1),
+        workHoursValue: Number(ext.workHoursValue ?? 8),
+        nightBySystem: Boolean(ext.nightBySystem ?? false),
+        nightFrom: String(ext.nightFrom ?? '22:00'),
+        nightTo: String(ext.nightTo ?? '06:00'),
+        nightBonusPct: Number(ext.nightBonusPct ?? 0),
+        compWholeShift: Boolean(ext.compWholeShift ?? false),
+        compOvertime: Boolean(ext.compOvertime ?? false),
+        unitId: String(ext.unitId ?? 'Công Ty Sĩ Tấn'),
+        noBreak: Boolean(ext.noBreak ?? false),
         graceLate: Number(s.grace_late ?? 15),
         graceEarly: Number(s.grace_early ?? 5),
         otStartAfter: Number(s.ot_start_after ?? 30),

@@ -52,11 +52,32 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
     shiftId?: string;
     code: string;
     name: string;
+    name2: string;
     group: ShiftGroup;
     start: string;
     end: string;
+    validInFrom: string;
+    validInTo: string;
+    validOutFrom: string;
+    validOutTo: string;
     breakStart: string;
+    breakEnd: string;
+    validBreakOutFrom: string;
+    validBreakOutTo: string;
+    validBreakInFrom: string;
+    validBreakInTo: string;
     breakMins: number;
+    dayTypeCode: string;
+    workdayValue: number;
+    workHoursValue: number;
+    nightBySystem: boolean;
+    nightFrom: string;
+    nightTo: string;
+    nightBonusPct: number;
+    compWholeShift: boolean;
+    compOvertime: boolean;
+    unitId: string;
+    noBreak: boolean;
     graceLate: number;
     graceEarly: number;
     otStartAfter: number;
@@ -131,11 +152,32 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       mode: 'create',
       code: '',
       name: '',
+      name2: '',
       group: 'office',
       start: '08:00',
-      end: '17:30',
+      end: '17:00',
+      validInFrom: '05:00',
+      validInTo: '10:00',
+      validOutFrom: '13:30',
+      validOutTo: '23:00',
       breakStart: '12:00',
-      breakMins: 90,
+      breakEnd: '13:00',
+      validBreakOutFrom: '10:01',
+      validBreakOutTo: '12:30',
+      validBreakInFrom: '12:30',
+      validBreakInTo: '14:20',
+      breakMins: 60,
+      dayTypeCode: specData.dayTypes?.[0]?.code || 'HC',
+      workdayValue: 1,
+      workHoursValue: 8,
+      nightBySystem: false,
+      nightFrom: '22:00',
+      nightTo: '06:00',
+      nightBonusPct: 0,
+      compWholeShift: false,
+      compOvertime: false,
+      unitId: specData.companies?.[0]?.company_name || 'Công Ty Sĩ Tấn',
+      noBreak: false,
       graceLate: 15,
       graceEarly: 5,
       otStartAfter: 30,
@@ -150,11 +192,32 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       shiftId: s.id,
       code: s.code,
       name: s.name,
+      name2: s.name2 || '',
       group: s.group,
       start: s.start,
       end: s.end,
+      validInFrom: s.validInFrom || '05:00',
+      validInTo: s.validInTo || '10:00',
+      validOutFrom: s.validOutFrom || '13:30',
+      validOutTo: s.validOutTo || '23:00',
       breakStart: s.breakStart,
+      breakEnd: s.breakEnd || '13:00',
+      validBreakOutFrom: s.validBreakOutFrom || '10:01',
+      validBreakOutTo: s.validBreakOutTo || '12:30',
+      validBreakInFrom: s.validBreakInFrom || '12:30',
+      validBreakInTo: s.validBreakInTo || '14:20',
       breakMins: s.breakMins,
+      dayTypeCode: s.dayTypeCode || 'HC',
+      workdayValue: s.workdayValue ?? 1,
+      workHoursValue: s.workHoursValue ?? 8,
+      nightBySystem: Boolean(s.nightBySystem),
+      nightFrom: s.nightFrom || '22:00',
+      nightTo: s.nightTo || '06:00',
+      nightBonusPct: s.nightBonusPct ?? 0,
+      compWholeShift: Boolean(s.compWholeShift),
+      compOvertime: Boolean(s.compOvertime),
+      unitId: s.unitId || specData.companies?.[0]?.company_name || 'Công Ty Sĩ Tấn',
+      noBreak: Boolean(s.noBreak),
       graceLate: s.graceLate,
       graceEarly: s.graceEarly,
       otStartAfter: s.otStartAfter,
@@ -167,23 +230,47 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
     e.preventDefault();
     if (!editModal) return;
     setBusy(true);
+    const payload = {
+      code: editModal.code,
+      name: editModal.name,
+      name2: editModal.name2,
+      group: editModal.group,
+      start: editModal.start,
+      end: editModal.end,
+      validInFrom: editModal.validInFrom,
+      validInTo: editModal.validInTo,
+      validOutFrom: editModal.validOutFrom,
+      validOutTo: editModal.validOutTo,
+      breakStart: editModal.noBreak ? '00:00' : editModal.breakStart,
+      breakEnd: editModal.noBreak ? '00:00' : editModal.breakEnd,
+      validBreakOutFrom: editModal.validBreakOutFrom,
+      validBreakOutTo: editModal.validBreakOutTo,
+      validBreakInFrom: editModal.validBreakInFrom,
+      validBreakInTo: editModal.validBreakInTo,
+      breakMins: editModal.noBreak ? 0 : editModal.breakMins,
+      dayTypeCode: editModal.dayTypeCode,
+      workdayValue: editModal.workdayValue,
+      workHoursValue: editModal.workHoursValue,
+      nightBySystem: editModal.nightBySystem,
+      nightFrom: editModal.nightFrom,
+      nightTo: editModal.nightTo,
+      nightBonusPct: editModal.nightBonusPct,
+      compWholeShift: editModal.compWholeShift,
+      compOvertime: editModal.compOvertime,
+      unitId: editModal.unitId,
+      noBreak: editModal.noBreak,
+      graceLate: editModal.graceLate,
+      graceEarly: editModal.graceEarly,
+      otStartAfter: editModal.otStartAfter,
+      mealAllowanceK: editModal.mealAllowanceK,
+      note: editModal.note,
+    };
     try {
       if (editModal.mode === 'create') {
         await WorkShiftApiService.create(
           {
-            code: editModal.code,
-            name: editModal.name,
-            group: editModal.group,
-            start: editModal.start,
-            end: editModal.end,
-            breakStart: editModal.breakStart,
-            breakMins: editModal.breakMins,
-            graceLate: editModal.graceLate,
-            graceEarly: editModal.graceEarly,
-            otStartAfter: editModal.otStartAfter,
-            mealAllowanceK: editModal.mealAllowanceK,
+            ...payload,
             depts: [],
-            note: editModal.note,
           },
           onSuiteAction,
         );
@@ -191,20 +278,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       } else if (editModal.shiftId) {
         await WorkShiftApiService.update(
           editModal.shiftId,
-          {
-            code: editModal.code,
-            name: editModal.name,
-            group: editModal.group,
-            start: editModal.start,
-            end: editModal.end,
-            breakStart: editModal.breakStart,
-            breakMins: editModal.breakMins,
-            graceLate: editModal.graceLate,
-            graceEarly: editModal.graceEarly,
-            otStartAfter: editModal.otStartAfter,
-            mealAllowanceK: editModal.mealAllowanceK,
-            note: editModal.note,
-          },
+          payload,
           onSuiteAction,
         );
         showToast(`Đã cập nhật ca làm việc ${editModal.code}.`, 'success');
@@ -818,79 +892,293 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
       {/* 6. MODAL THÊM / SỬA CA */}
       {editModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 14, width: '100%', maxWidth: 540, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>
+          <div style={{ background: '#ffffff', borderRadius: 14, width: '100%', maxWidth: 840, maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}>
+            <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
                 {editModal.mode === 'create' ? 'Thêm Ca làm việc mới' : `Chỉnh sửa ca: ${editModal.code}`}
               </h3>
               <button type="button" onClick={() => setEditModal(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleSaveShift} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10 }}>
-                <div className="field">
-                  <label>Mã ca *</label>
-                  <input
-                    className="input mono"
-                    value={editModal.code}
-                    onChange={(e) => setEditModal({ ...editModal, code: e.target.value.toUpperCase() })}
-                    required
-                    placeholder="VD: CA-X3"
-                  />
+            <form onSubmit={handleSaveShift} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                {/* Mã, Tên, Tên thứ 2 */}
+                <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10 }}>
+                  <div className="field">
+                    <label>Mã *</label>
+                    <input
+                      className="input mono"
+                      value={editModal.code}
+                      onChange={(e) => setEditModal({ ...editModal, code: e.target.value.toUpperCase() })}
+                      required
+                      placeholder="VD: HC"
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Tên *</label>
+                    <input
+                      className="input"
+                      value={editModal.name}
+                      onChange={(e) => setEditModal({ ...editModal, name: e.target.value })}
+                      required
+                      placeholder="VD: Ca hành chính"
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Tên thứ 2</label>
+                    <input
+                      className="input"
+                      value={editModal.name2}
+                      onChange={(e) => setEditModal({ ...editModal, name2: e.target.value })}
+                      placeholder="Tên tiếng Anh / tên phụ"
+                    />
+                  </div>
                 </div>
-                <div className="field">
-                  <label>Tên ca làm việc *</label>
-                  <input
-                    className="input"
-                    value={editModal.name}
-                    onChange={(e) => setEditModal({ ...editModal, name: e.target.value })}
-                    required
-                    placeholder="VD: Ca Xưởng Đêm"
-                  />
+
+                {/* Giờ vào ca / Giờ ra ca + Chấm công hợp lệ */}
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end' }}>
+                    <div className="field">
+                      <label>Giờ vào ca *</label>
+                      <input className="input" type="time" value={editModal.start} onChange={(e) => setEditModal({ ...editModal, start: e.target.value })} required />
+                    </div>
+                    <div className="field">
+                      <label>Chấm công hợp lệ từ</label>
+                      <input className="input" type="time" value={editModal.validInFrom} onChange={(e) => setEditModal({ ...editModal, validInFrom: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label>đến</label>
+                      <input className="input" type="time" value={editModal.validInTo} onChange={(e) => setEditModal({ ...editModal, validInTo: e.target.value })} />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end' }}>
+                    <div className="field">
+                      <label>Giờ ra ca *</label>
+                      <input className="input" type="time" value={editModal.end} onChange={(e) => setEditModal({ ...editModal, end: e.target.value })} required />
+                    </div>
+                    <div className="field">
+                      <label>Chấm công hợp lệ từ</label>
+                      <input className="input" type="time" value={editModal.validOutFrom} onChange={(e) => setEditModal({ ...editModal, validOutFrom: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label>đến</label>
+                      <input className="input" type="time" value={editModal.validOutTo} onChange={(e) => setEditModal({ ...editModal, validOutTo: e.target.value })} />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end', opacity: editModal.noBreak ? 0.55 : 1 }}>
+                    <div className="field">
+                      <label>Nghỉ giữa ca từ</label>
+                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.breakStart} onChange={(e) => setEditModal({ ...editModal, breakStart: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label>Chấm công hợp lệ từ</label>
+                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakOutFrom} onChange={(e) => setEditModal({ ...editModal, validBreakOutFrom: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label>đến</label>
+                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakOutTo} onChange={(e) => setEditModal({ ...editModal, validBreakOutTo: e.target.value })} />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 10, alignItems: 'end', opacity: editModal.noBreak ? 0.55 : 1 }}>
+                    <div className="field">
+                      <label>Nghỉ giữa ca đến</label>
+                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.breakEnd} onChange={(e) => setEditModal({ ...editModal, breakEnd: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label>Chấm công hợp lệ từ</label>
+                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakInFrom} onChange={(e) => setEditModal({ ...editModal, validBreakInFrom: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label>đến</label>
+                      <input className="input" type="time" disabled={editModal.noBreak} value={editModal.validBreakInTo} onChange={(e) => setEditModal({ ...editModal, validBreakInTo: e.target.value })} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Loại ngày công, Số ngày công, Số giờ tính công, Trừ thời gian nghỉ giữa ca */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1.2fr', gap: 10, alignItems: 'end' }}>
+                  <div className="field">
+                    <label>Loại ngày công</label>
+                    <select className="select" value={editModal.dayTypeCode} onChange={(e) => setEditModal({ ...editModal, dayTypeCode: e.target.value })}>
+                      {(specData.dayTypes && specData.dayTypes.length > 0
+                        ? specData.dayTypes.map((dt) => ({ code: dt.code, name: dt.name }))
+                        : [
+                            { code: 'HC', name: 'Ca hành chính' },
+                            { code: 'TC', name: 'Tăng ca' },
+                            { code: 'CN', name: 'Chủ nhật' },
+                            { code: 'LE', name: 'Nghỉ lễ' },
+                          ]
+                      ).map((dt) => (
+                        <option key={dt.code} value={dt.code}>
+                          {dt.code}: {dt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Số ngày công</label>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      step={0.05}
+                      value={editModal.workdayValue}
+                      onChange={(e) => setEditModal({ ...editModal, workdayValue: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Số giờ tính công</label>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={editModal.workHoursValue}
+                      onChange={(e) => setEditModal({ ...editModal, workHoursValue: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Trừ nghỉ giữa ca (phút)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      step={5}
+                      disabled={editModal.noBreak}
+                      value={editModal.noBreak ? 0 : editModal.breakMins}
+                      onChange={(e) => setEditModal({ ...editModal, breakMins: Number(e.target.value) })}
+                    />
+                  </div>
+                </div>
+
+                {/* Thời gian làm ban đêm + Phần trăm hưởng */}
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 10, alignItems: 'center' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={editModal.nightBySystem}
+                        onChange={(e) => setEditModal({ ...editModal, nightBySystem: e.target.checked })}
+                      />
+                      Thời gian làm ban đêm theo tham số hệ thống
+                    </label>
+                    <div className="field" style={{ opacity: editModal.nightBySystem ? 0.55 : 1 }}>
+                      <label>Thời gian làm đêm từ</label>
+                      <input
+                        className="input"
+                        type="time"
+                        disabled={editModal.nightBySystem}
+                        value={editModal.nightFrom}
+                        onChange={(e) => setEditModal({ ...editModal, nightFrom: e.target.value })}
+                      />
+                    </div>
+                    <div className="field" style={{ opacity: editModal.nightBySystem ? 0.55 : 1 }}>
+                      <label>đến</label>
+                      <input
+                        className="input"
+                        type="time"
+                        disabled={editModal.nightBySystem}
+                        value={editModal.nightTo}
+                        onChange={(e) => setEditModal({ ...editModal, nightTo: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 12, alignItems: 'center' }}>
+                    <div className="field">
+                      <label>Phần trăm hưởng ban đêm (%)</label>
+                      <input
+                        className="input"
+                        type="number"
+                        min={0}
+                        step={5}
+                        value={editModal.nightBonusPct}
+                        onChange={(e) => setEditModal({ ...editModal, nightBonusPct: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', paddingTop: 14 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>Tính làm bù cho:</span>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', margin: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={editModal.compWholeShift}
+                          onChange={(e) => setEditModal({ ...editModal, compWholeShift: e.target.checked })}
+                        />
+                        Toàn bộ ca
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', margin: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={editModal.compOvertime}
+                          onChange={(e) => setEditModal({ ...editModal, compOvertime: e.target.checked })}
+                        />
+                        Thời gian làm việc ngoài giờ
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Khối áp dụng, Trễ tối đa, Phụ cấp cơm, Đơn vị cơ sở */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1.4fr', gap: 10 }}>
+                  <div className="field">
+                    <label>Khối áp dụng</label>
+                    <select className="select" value={editModal.group} onChange={(e) => setEditModal({ ...editModal, group: e.target.value as ShiftGroup })}>
+                      <option value="office">Văn phòng</option>
+                      <option value="factory">Xưởng sản xuất</option>
+                      <option value="site">Thi công công trình</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Trễ tối đa (phút)</label>
+                    <input className="input" type="number" min={0} value={editModal.graceLate} onChange={(e) => setEditModal({ ...editModal, graceLate: Number(e.target.value) })} />
+                  </div>
+                  <div className="field">
+                    <label>Phụ cấp cơm (nghìn đ)</label>
+                    <input className="input" type="number" min={0} step={5} value={editModal.mealAllowanceK} onChange={(e) => setEditModal({ ...editModal, mealAllowanceK: Number(e.target.value) })} />
+                  </div>
+                  <div className="field">
+                    <label>Đơn vị cơ sở</label>
+                    <select className="select" value={editModal.unitId} onChange={(e) => setEditModal({ ...editModal, unitId: e.target.value })}>
+                      {(specData.companies && specData.companies.length > 0
+                        ? specData.companies.map((c) => c.company_name)
+                        : ['Công Ty Sĩ Tấn']
+                      ).map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Diễn giải + Ca không nghỉ giữa giờ */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'start' }}>
+                  <div className="field">
+                    <label>Diễn giải / Quy định áp dụng</label>
+                    <textarea className="input" rows={2} style={{ height: 'auto', padding: 8 }} value={editModal.note} onChange={(e) => setEditModal({ ...editModal, note: e.target.value })} />
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer', marginTop: 26 }}>
+                    <input
+                      type="checkbox"
+                      checked={editModal.noBreak}
+                      onChange={(e) =>
+                        setEditModal({
+                          ...editModal,
+                          noBreak: e.target.checked,
+                          breakMins: e.target.checked ? 0 : editModal.breakMins || 60,
+                        })
+                      }
+                    />
+                    Ca không nghỉ giữa giờ
+                  </label>
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 10 }}>
-                <div className="field">
-                  <label>Khối áp dụng</label>
-                  <select className="select" value={editModal.group} onChange={(e) => setEditModal({ ...editModal, group: e.target.value as ShiftGroup })}>
-                    <option value="office">Văn phòng</option>
-                    <option value="factory">Xưởng sản xuất</option>
-                    <option value="site">Thi công công trình</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Giờ VÀO chuẩn</label>
-                  <input className="input" type="time" value={editModal.start} onChange={(e) => setEditModal({ ...editModal, start: e.target.value })} required />
-                </div>
-                <div className="field">
-                  <label>Giờ RA chuẩn</label>
-                  <input className="input" type="time" value={editModal.end} onChange={(e) => setEditModal({ ...editModal, end: e.target.value })} required />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                <div className="field">
-                  <label>Nghỉ giữa ca (phút)</label>
-                  <input className="input" type="number" min={0} step={15} value={editModal.breakMins} onChange={(e) => setEditModal({ ...editModal, breakMins: Number(e.target.value) })} />
-                </div>
-                <div className="field">
-                  <label>Trễ tối đa (phút)</label>
-                  <input className="input" type="number" min={0} value={editModal.graceLate} onChange={(e) => setEditModal({ ...editModal, graceLate: Number(e.target.value) })} />
-                </div>
-                <div className="field">
-                  <label>Phụ cấp cơm (nghìn đ)</label>
-                  <input className="input" type="number" min={0} step={5} value={editModal.mealAllowanceK} onChange={(e) => setEditModal({ ...editModal, mealAllowanceK: Number(e.target.value) })} />
-                </div>
-              </div>
-
-              <div className="field">
-                <label>Quy định &amp; Lưu ý áp dụng</label>
-                <textarea className="input" rows={3} style={{ height: 'auto', padding: 10 }} value={editModal.note} onChange={(e) => setEditModal({ ...editModal, note: e.target.value })} />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+              <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', gap: 8, background: '#f8fafc', flexShrink: 0 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setEditModal(null)}>
                   Hủy
                 </button>
