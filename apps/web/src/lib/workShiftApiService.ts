@@ -3,7 +3,7 @@ import type { SuiteActionFn } from './orgApiService';
 
 export const USE_MOCK_DATA = false;
 
-export type ShiftGroup = 'office' | 'factory' | 'site';
+export type ShiftGroup = 'all' | 'office' | 'factory' | 'site';
 
 export interface WorkShiftRecord {
   id: string;
@@ -48,6 +48,13 @@ export const SHIFT_GROUP_META: Record<
   ShiftGroup,
   { label: string; shortLabel: string; color: string; bg: string; badgeText: string }
 > = {
+  all: {
+    label: 'Toàn công ty',
+    shortLabel: 'Toàn CT',
+    color: '#4f46e5',
+    bg: '#eef2ff',
+    badgeText: '#3730a3',
+  },
   office: {
     label: 'Văn phòng',
     shortLabel: 'Văn phòng',
@@ -150,7 +157,7 @@ export const WorkShiftApiService = {
     return specData.shifts.map((s) => {
       const code = (s.code || s.shift_id).toUpperCase();
       const group: ShiftGroup =
-        s.shift_group === 'factory' || s.shift_group === 'site' || s.shift_group === 'office'
+        s.shift_group === 'all' || s.shift_group === 'factory' || s.shift_group === 'site' || s.shift_group === 'office'
           ? s.shift_group
           : code.includes('X') || code.includes('OT') || code.includes('DEM')
             ? 'factory'

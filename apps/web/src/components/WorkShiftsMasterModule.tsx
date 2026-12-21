@@ -1124,6 +1124,7 @@ export default function WorkShiftsMasterModule({ specData, onSuiteAction }: Prop
                   <div className="field">
                     <label>Khối áp dụng</label>
                     <select className="select" value={editModal.group} onChange={(e) => setEditModal({ ...editModal, group: e.target.value as ShiftGroup })}>
+                      <option value="all">Toàn công ty</option>
                       <option value="office">Văn phòng</option>
                       <option value="factory">Xưởng sản xuất</option>
                       <option value="site">Thi công công trình</option>
