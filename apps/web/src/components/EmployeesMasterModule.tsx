@@ -742,7 +742,17 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'relative' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        position: 'relative',
+        height: 'calc(100vh - 104px)',
+        minHeight: 520,
+        overflow: 'hidden',
+      }}
+    >
       {/* Toast */}
       {toast && (
         <div
@@ -771,6 +781,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
       {/* Top Header */}
       <div
         style={{
+          flexShrink: 0,
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -971,7 +982,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
       </div>
 
       {/* 4 KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+      <div style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '12px 14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>Tổng hồ sơ nhân sự</span>
@@ -1036,9 +1047,21 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
 
       {/* View 1: 360 Table */}
       {viewMode === 'table' && (
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, overflow: 'hidden' }}>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 12,
+            overflow: 'hidden',
+          }}
+        >
           <div
             style={{
+              flexShrink: 0,
               padding: '10px 14px',
               borderBottom: '1px solid #E2E8F0',
               display: 'flex',
@@ -1100,9 +1123,9 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
             </div>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
                 <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
                   <th style={{ textAlign: 'left', padding: '9px 12px', fontWeight: 600 }}>Nhân viên</th>
                   <th style={{ textAlign: 'left', padding: '9px 12px', fontWeight: 600 }}>Bộ phận &amp; Chức vụ</th>
@@ -1261,7 +1284,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
 
       {/* View: Báo cáo 17 cột (Theo Khối / Bộ phận) + A4 Landscape Print */}
       {viewMode === 'report17' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, paddingRight: 4 }}>
           <style>{`
             @page { size: A4 landscape; margin: 7mm; }
             @media print {
@@ -1531,134 +1554,163 @@ export default function EmployeesMasterModule({ specData, onSuiteAction }: Props
 
       {/* View 2: Alert & Reminder Center */}
       {viewMode === 'alerts' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
-          {alerts.map(({ employee: emp, reasons }) => (
-            <div
-              key={emp.id}
-              style={{
-                background: '#FFFFFF',
-                border: '1px solid #FDE68A',
-                borderTop: '4px solid #F59E0B',
-                borderRadius: 12,
-                padding: 14,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-                    {emp.name}{' '}
-                    <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#64748B' }}>({emp.code})</span>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 4 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+              gap: 10,
+              alignContent: 'start',
+            }}
+          >
+            {alerts.map(({ employee: emp, reasons }) => (
+              <div
+                key={emp.id}
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #FDE68A',
+                  borderTop: '4px solid #F59E0B',
+                  borderRadius: 10,
+                  padding: '10px 11px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  minWidth: 0,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      title={`${emp.name} (${emp.code})`}
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        color: '#0F172A',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {emp.name}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: '#64748B',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      <span style={{ fontFamily: 'monospace' }}>{emp.code}</span> • {emp.dept}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
-                    {emp.dept} • {emp.position}
-                  </div>
-                </div>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: 999,
-                    background: '#FEF3C7',
-                    color: '#B45309',
-                  }}
-                >
-                  {reasons.length} cảnh báo
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {reasons.map((r, idx) => (
-                  <div
-                    key={idx}
+                  <span
                     style={{
-                      fontSize: 12,
-                      padding: '6px 9px',
-                      borderRadius: 7,
-                      background: r.severity === 'high' ? '#FEF2F2' : '#FFFBEB',
-                      color: r.severity === 'high' ? '#B91C1C' : '#B45309',
-                      fontWeight: 600,
+                      flexShrink: 0,
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: '2px 6px',
+                      borderRadius: 999,
+                      background: '#FEF3C7',
+                      color: '#B45309',
                     }}
                   >
-                    • {r.label}
-                  </div>
-                ))}
-              </div>
+                    {reasons.length} CB
+                  </span>
+                </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, paddingTop: 4 }}>
-                {!emp.attCode && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {reasons.map((r, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        fontSize: 11,
+                        padding: '4px 7px',
+                        borderRadius: 6,
+                        background: r.severity === 'high' ? '#FEF2F2' : '#FFFBEB',
+                        color: r.severity === 'high' ? '#B91C1C' : '#B45309',
+                        fontWeight: 600,
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      • {r.label}
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, paddingTop: 2, marginTop: 'auto' }}>
+                  {!emp.attCode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAssignModalEmp(emp);
+                        setQuickAttInput(`10${String(Math.floor(10 + Math.random() * 89))}`);
+                      }}
+                      style={{
+                        height: 26,
+                        padding: '0 8px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: '#7C3AED',
+                        color: '#FFFFFF',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cấp mã CC
+                    </button>
+                  )}
+                  {daysUntilDate(emp.contractEnd) !== null && (daysUntilDate(emp.contractEnd) ?? 999) <= 30 && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleQuickRenew(emp)}
+                      style={{
+                        height: 26,
+                        padding: '0 8px',
+                        borderRadius: 6,
+                        border: 'none',
+                        background: '#059669',
+                        color: '#FFFFFF',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Gia hạn HĐ
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
-                      setAssignModalEmp(emp);
-                      setQuickAttInput(`10${String(Math.floor(10 + Math.random() * 89))}`);
+                      setSelectedId(emp.id);
+                      setDrawerTab('overview');
                     }}
                     style={{
-                      height: 29,
-                      padding: '0 10px',
-                      borderRadius: 7,
-                      border: 'none',
-                      background: '#7C3AED',
-                      color: '#FFFFFF',
-                      fontSize: 12,
+                      height: 26,
+                      padding: '0 8px',
+                      borderRadius: 6,
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      color: '#334155',
+                      fontSize: 11,
                       fontWeight: 600,
                       cursor: 'pointer',
                     }}
                   >
-                    Cấp mã chấm công
+                    Mở hồ sơ
                   </button>
-                )}
-                {daysUntilDate(emp.contractEnd) !== null && (daysUntilDate(emp.contractEnd) ?? 999) <= 30 && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleQuickRenew(emp)}
-                    style={{
-                      height: 29,
-                      padding: '0 10px',
-                      borderRadius: 7,
-                      border: 'none',
-                      background: '#059669',
-                      color: '#FFFFFF',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Gia hạn HĐ +12T
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(emp.id);
-                    setDrawerTab('overview');
-                  }}
-                  style={{
-                    height: 29,
-                    padding: '0 10px',
-                    borderRadius: 7,
-                    border: '1px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    color: '#334155',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Mở hồ sơ
-                </button>
+                </div>
               </div>
-            </div>
-          ))}
-          {alerts.length === 0 && (
-            <div style={{ gridColumn: '1 / -1', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 28, textAlign: 'center', color: '#059669', fontWeight: 600 }}>
-              Tất cả hồ sơ nhân sự đều đầy đủ mã chấm công, hợp đồng và chứng chỉ!
-            </div>
-          )}
+            ))}
+            {alerts.length === 0 && (
+              <div style={{ gridColumn: '1 / -1', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 28, textAlign: 'center', color: '#059669', fontWeight: 600 }}>
+                Tất cả hồ sơ nhân sự đều đầy đủ mã chấm công, hợp đồng và chứng chỉ!
+              </div>
+            )}
+          </div>
         </div>
       )}
 
