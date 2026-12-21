@@ -19,16 +19,20 @@ import {
 import type { HrSpecData } from '@/components/HrSuiteModule';
 import type { SuiteActionFn } from '@/lib/orgApiService';
 import {
+  resolveShiftForCell,
   SCOPE_META,
   type ShiftAssignmentRecord,
   type ShiftAssignmentScope,
   ShiftAssignmentApiService,
+  type ShiftEmployeeItem,
 } from '@/lib/shiftAssignmentApiService';
 
 interface Props {
   specData: HrSpecData | null;
   onSuiteAction?: SuiteActionFn;
 }
+
+type ViewMode = 'employees' | 'rules';
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -68,9 +72,19 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     setAssignments(ShiftAssignmentApiService.listAssignments(specData));
   }, [specData]);
 
+  const [viewMode, setViewMode] = useState<ViewMode>('employees');
+  const [referenceDate, setReferenceDate] = useState<string>(() => toIsoDate(new Date()));
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
   const [shiftFilter, setShiftFilter] = useState('all');
+
+  // Drawer state (when clicking Điều chỉnh on an employee row)
+  const [selectedEmployee, setSelectedEmployee] = useState<ShiftEmployeeItem | null>(null);
+  const [drawerShiftCode, setDrawerShiftCode] = useState('CA_HC');
+  const [drawerScope, setDrawerScope] = useState<'exception' | 'employee'>('employee');
+  const [drawerStart, setDrawerStart] = useState('');
+  const [drawerEnd, setDrawerEnd] = useState('');
+  const [drawerNote, setDrawerNote] = useState('');
 
   // Add / Edit Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -105,6 +119,22 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [specData, employees]);
 
+  const filteredEmployees = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return employees.filter((emp) => {
+      if (deptFilter !== 'all' && emp.deptId !== deptFilter) return false;
+      if (q) {
+        const hay = `${emp.empCode} ${emp.fullName} ${emp.position} ${emp.deptName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (shiftFilter !== 'all') {
+        const resolved = resolveShiftForCell(emp, referenceDate, assignments, shifts);
+        if (resolved.shiftCode !== shiftFilter) return false;
+      }
+      return true;
+    });
+  }, [employees, deptFilter, search, shiftFilter, referenceDate, assignments, shifts]);
+
   const filteredAssignments = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assignments.filter((a) => {
@@ -135,6 +165,54 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
       t3,
     };
   }, [assignments, employees]);
+
+  const openEmployeeDrawer = (employee: ShiftEmployeeItem) => {
+    const resolved = resolveShiftForCell(employee, referenceDate, assignments, shifts);
+    setSelectedEmployee(employee);
+    setDrawerShiftCode(resolved.shiftCode);
+    setDrawerScope('employee');
+    setDrawerStart(referenceDate);
+    setDrawerEnd('');
+    setDrawerNote('');
+  };
+
+  const handleApplyDrawerShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEmployee) return;
+    if (!drawerStart) {
+      showToast('Vui lòng chọn ngày bắt đầu áp dụng', 'error');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const targetLabel = `${selectedEmployee.fullName} (${selectedEmployee.empCode})`;
+      const created = await ShiftAssignmentApiService.create(
+        {
+          scope: drawerScope,
+          target: selectedEmployee.empCode,
+          targetLabel,
+          shiftCode: drawerShiftCode,
+          startDate: drawerStart,
+          endDate: drawerEnd.trim() ? drawerEnd.trim() : null,
+          note:
+            drawerNote.trim() ||
+            (drawerScope === 'exception'
+              ? `Điều chỉnh nhanh ngày ${drawerStart}`
+              : `Phân ca riêng cho ${selectedEmployee.fullName}`),
+        },
+        onSuiteAction,
+      );
+      setAssignments((prev) => [created, ...prev]);
+      showToast(
+        `Đã áp dụng ca ${drawerShiftCode} (${SCOPE_META[drawerScope].short}) cho ${selectedEmployee.fullName}`,
+      );
+      setSelectedEmployee(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi áp dụng phân ca', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const openNewModal = () => {
     setEditingRuleId(null);
@@ -226,6 +304,10 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
       showToast('Không thể copy vào clipboard', 'error');
     }
   };
+
+  const currentEmployeeResolved = selectedEmployee
+    ? resolveShiftForCell(selectedEmployee, referenceDate, assignments, shifts)
+    : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'relative' }}>
@@ -374,6 +456,52 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
             ))}
           </select>
 
+          {/* View Switcher */}
+          <div
+            style={{
+              display: 'inline-flex',
+              background: '#F1F5F9',
+              padding: 3,
+              borderRadius: 8,
+              border: '1px solid #E2E8F0',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('employees')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: viewMode === 'employees' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'employees' ? '#4F46E5' : '#475569',
+                boxShadow: viewMode === 'employees' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              }}
+            >
+              Danh sách phân ca
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('rules')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: viewMode === 'rules' ? '#FFFFFF' : 'transparent',
+                color: viewMode === 'rules' ? '#4F46E5' : '#475569',
+                boxShadow: viewMode === 'rules' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              }}
+            >
+              Quy tắc 3 tầng
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={openNewModal}
@@ -396,15 +524,15 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
         <div className="panel" style={{ padding: '14px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
-              Tổng nhân sự
+              Nhân sự trong danh sách
             </span>
             <Users size={16} color="#4F46E5" />
           </div>
           <div style={{ marginTop: 8, display: 'flex', alignItems: 'baseline', gap: 8 }}>
             <span style={{ fontSize: 24, fontWeight: 700, color: '#0F172A' }}>
-              {stats.totalEmployees}
+              {filteredEmployees.length}
             </span>
-            <span style={{ fontSize: 12, color: '#64748B' }}>nhân sự</span>
+            <span style={{ fontSize: 12, color: '#64748B' }}>/{stats.totalEmployees} nhân sự</span>
           </div>
         </div>
 
@@ -448,8 +576,177 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
         </div>
       </div>
 
-      {/* 3-Tier Rules Table */}
-      <div className="panel" style={{ overflow: 'hidden' }}>
+      {/* View 1: Employee Shift List (No weekly matrix) */}
+      {viewMode === 'employees' && (
+        <div className="panel" style={{ overflow: 'hidden' }}>
+          <div
+            className="panel-header"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '12px 16px',
+            }}
+          >
+            <span style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Users size={15} color="#4F46E5" /> Danh sách phân ca theo nhân viên ({filteredEmployees.length})
+            </span>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>Ngày áp dụng:</span>
+                <input
+                  type="date"
+                  value={referenceDate}
+                  onChange={(e) => setReferenceDate(e.target.value || toIsoDate(new Date()))}
+                  style={{ ...inputStyle, width: 'auto', padding: '4px 8px', fontSize: 12 }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyJson}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5 }}
+              >
+                <Copy size={12} /> Copy JSON (NocoBase)
+              </button>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Nhân sự &amp; Bộ phận</th>
+                  <th>Chức vụ</th>
+                  <th>Ca làm việc</th>
+                  <th>Nguồn ưu tiên</th>
+                  <th>Thời gian áp dụng</th>
+                  <th>Ghi chú</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredEmployees.map((emp) => {
+                  const cell = resolveShiftForCell(emp, referenceDate, assignments, shifts);
+                  const shObj = shifts.find((s) => s.code === cell.shiftCode);
+                  const isOff = cell.shiftCode === 'OFF';
+                  const tierBadge =
+                    cell.tier === 3
+                      ? SCOPE_META.exception
+                      : cell.tier === 2
+                      ? SCOPE_META.employee
+                      : cell.tier === 1 && cell.rule
+                      ? SCOPE_META.department
+                      : {
+                          short: cell.tierLabel,
+                          bg: '#F8FAFC',
+                          color: '#64748B',
+                          border: '#E2E8F0',
+                          dot: '#94A3B8',
+                        };
+
+                  return (
+                    <tr key={emp.empCode}>
+                      <td>
+                        <div style={{ fontWeight: 600, color: '#0F172A' }}>{emp.fullName}</div>
+                        <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                          <span className="mono">{emp.empCode}</span> • {emp.deptName}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: 12.5, color: '#475569' }}>{emp.position}</td>
+                      <td>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '3px 10px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            background: isOff ? '#F8FAFC' : shObj?.bg || '#EFF6FF',
+                            color: isOff ? '#64748B' : shObj?.color || '#1D4ED8',
+                            border: `1px solid ${isOff ? '#E2E8F0' : shObj?.border || '#BFDBFE'}`,
+                          }}
+                        >
+                          {cell.shiftCode}
+                        </span>
+                        <span style={{ fontSize: 11.5, color: '#64748B', marginLeft: 8 }}>
+                          {cell.shiftName} {cell.startTime !== '—' ? `(${cell.startTime})` : ''}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '2px 9px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            background: tierBadge.bg,
+                            color: tierBadge.color,
+                            border: `1px solid ${tierBadge.border}`,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: tierBadge.dot,
+                            }}
+                          />
+                          {cell.tier === 3
+                            ? SCOPE_META.exception.short
+                            : cell.tier === 2
+                            ? SCOPE_META.employee.short
+                            : cell.tier === 1 && cell.rule
+                            ? SCOPE_META.department.short
+                            : cell.tierLabel}
+                        </span>
+                      </td>
+                      <td className="mono" style={{ fontSize: 12 }}>
+                        {cell.rule
+                          ? `${cell.rule.startDate} → ${cell.rule.endDate ? cell.rule.endDate : 'Lâu dài'}`
+                          : 'Mặc định'}
+                      </td>
+                      <td style={{ fontSize: 12.5, color: '#475569' }}>
+                        {cell.rule?.note || '—'}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => openEmployeeDrawer(emp)}
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Edit3 size={12} /> Điều chỉnh
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredEmployees.length === 0 && (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', color: '#94A3B8', padding: 28 }}>
+                      Không có nhân sự phù hợp bộ lọc.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* View 2: 3-Tier Rules Table */}
+      {viewMode === 'rules' && (
+        <div className="panel" style={{ overflow: 'hidden' }}>
           <div
             className="panel-header"
             style={{
@@ -569,6 +866,193 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
             </table>
           </div>
         </div>
+      )}
+
+      {/* Right Detail Drawer (Quick Shift Adjustment) */}
+      {selectedEmployee && currentEmployeeResolved && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 900,
+            display: 'flex',
+            justifyContent: 'flex-end',
+            background: 'rgba(15, 23, 42, 0.35)',
+          }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedEmployee(null); }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 460,
+              height: '100%',
+              background: '#FFFFFF',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '-10px 0 30px rgba(15, 23, 42, 0.15)',
+            }}
+          >
+            <div
+              style={{
+                padding: '16px 20px',
+                borderBottom: '1px solid #E2E8F0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#4F46E5' }}>
+                  ĐIỀU CHỈNH CA NHÂN VIÊN • {referenceDate}
+                </div>
+                <h2 style={{ margin: '4px 0 2px', fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+                  {selectedEmployee.fullName}
+                </h2>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  {selectedEmployee.empCode} • {selectedEmployee.deptName}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedEmployee(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: '#64748B',
+                  padding: 4,
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleApplyDrawerShift}
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+              }}
+            >
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 10,
+                  border: '1px solid #E2E8F0',
+                  background: '#F8FAFC',
+                }}
+              >
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>
+                  Ca hiệu lực hiện tại ({referenceDate})
+                </div>
+                <div
+                  style={{
+                    marginTop: 6,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+                      {currentEmployeeResolved.shiftCode}
+                    </span>
+                    <span style={{ fontSize: 12.5, color: '#475569', marginLeft: 8 }}>
+                      {currentEmployeeResolved.shiftName} ({currentEmployeeResolved.startTime})
+                    </span>
+                  </div>
+                </div>
+                <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: 600, color: '#4F46E5' }}>
+                  Nguồn: {currentEmployeeResolved.tierLabel}
+                </div>
+                {currentEmployeeResolved.rule?.note && (
+                  <div style={{ marginTop: 4, fontSize: 11.5, color: '#64748B' }}>
+                    Ghi chú: {currentEmployeeResolved.rule.note}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label style={labelStyle}>Chọn Ca làm việc mới (từ Danh mục Ca) *</label>
+                <select
+                  value={drawerShiftCode}
+                  onChange={(e) => setDrawerShiftCode(e.target.value)}
+                  style={inputStyle}
+                >
+                  {shifts.map((sh) => (
+                    <option key={sh.code} value={sh.code}>
+                      {sh.code} — {sh.name} ({sh.start} – {sh.end})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Phạm vi ưu tiên ghi đè *</label>
+                <select
+                  value={drawerScope}
+                  onChange={(e) => setDrawerScope(e.target.value as 'exception' | 'employee')}
+                  style={inputStyle}
+                >
+                  <option value="employee">Tầng 2 — Gắn riêng Nhân viên (Ghi đè Bộ phận)</option>
+                  <option value="exception">Tầng 3 — Trường hợp đặc biệt (Theo ngày/đợt)</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>Từ ngày *</label>
+                  <input
+                    type="date"
+                    required
+                    value={drawerStart}
+                    onChange={(e) => setDrawerStart(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Đến ngày (trống = lâu dài)</label>
+                  <input
+                    type="date"
+                    value={drawerEnd}
+                    onChange={(e) => setDrawerEnd(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Lý do / Ghi chú phân ca</label>
+                <textarea
+                  rows={3}
+                  value={drawerNote}
+                  onChange={(e) => setDrawerNote(e.target.value)}
+                  placeholder="VD: Tăng ca gấp đơn hàng CNC, Nghỉ bù công trình..."
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEmployee(null)}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Đóng
+                </button>
+                <button type="submit" disabled={submitting} className="btn btn-primary btn-sm">
+                  Áp dụng phân ca
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal: + Phân ca mới */}
       {modalOpen && (
