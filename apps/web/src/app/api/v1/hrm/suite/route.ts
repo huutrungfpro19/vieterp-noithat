@@ -2,6 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertPermission, getActorFromRequest } from '@/lib/auth';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 
+async function sbFetchAll<T extends Record<string, unknown>>(
+  path: string,
+): Promise<{ data: T[]; count: number | null }> {
+  const pageSize = 1000;
+  let offset = 0;
+  const all: T[] = [];
+  while (true) {
+    const sep = path.includes('?') ? '&' : '?';
+    const res = await sbFetch<T[]>(`${path}${sep}limit=${pageSize}&offset=${offset}`);
+    const chunk = res.data ?? [];
+    all.push(...chunk);
+    if (chunk.length < pageSize) break;
+    offset += pageSize;
+  }
+  return { data: all, count: all.length };
+}
+
 function computeVietnamPit(taxableIncome: number): number {
   if (taxableIncome <= 0) return 0;
   const brackets: [number, number][] = [
@@ -196,9 +213,9 @@ export async function GET() {
     sbFetch<Record<string, unknown>[]>('hr_termination_decisions?select=*&order=sort_order.asc,td_id.asc'),
     sbFetch<Record<string, unknown>[]>('hr_recruitment_plans?select=*&order=sort_order.asc,plan_id.asc'),
     sbFetch<Record<string, unknown>[]>('hr_shift_assignments?select=*&order=created_at.desc'),
-    sbFetch<Record<string, unknown>[]>('hr_attendance_logs?select=*&order=check_time.desc'),
+    sbFetchAll<Record<string, unknown>>('hr_attendance_logs?select=*&order=check_time.desc'),
     sbFetch<Record<string, unknown>[]>('hr_mobile_attendance_logs?select=*&order=check_time.desc'),
-    sbFetch<Record<string, unknown>[]>('hr_daily_attendance_sheets?select=*&order=work_date.desc,parent_dept.asc,dept.asc,emp_code.asc'),
+    sbFetchAll<Record<string, unknown>>('hr_daily_attendance_sheets?select=*&order=work_date.desc,parent_dept.asc,dept.asc,emp_code.asc'),
     sbFetch<Record<string, unknown>[]>('hr_leave_requests?select=*&order=created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_mid_shift_leave_requests?select=*&order=created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_overtime_registrations?select=*&order=created_at.desc'),
@@ -209,7 +226,7 @@ export async function GET() {
     sbFetch<Record<string, unknown>[]>('hr_compensatory_leave_ledger?select=*&order=trans_date.desc,created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_travel_time_summaries?select=*&order=created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_business_trips?select=*&order=start_date.desc,created_at.desc'),
-    sbFetch<Record<string, unknown>[]>('hr_daily_attendance_summaries?select=*&order=emp_code.asc,day_of_month.asc'),
+    sbFetchAll<Record<string, unknown>>('hr_daily_attendance_summaries?select=*&order=emp_code.asc,day_of_month.asc'),
     sbFetch<Record<string, unknown>[]>('hr_monthly_attendance_summaries?select=*&order=emp_code.asc'),
     sbFetch<Record<string, unknown>[]>('hr_annual_leave_summaries?select=*&order=emp_code.asc'),
     sbFetch<Record<string, unknown>[]>('hr_annual_leave_details?select=*&order=trans_date.desc,created_at.desc'),
