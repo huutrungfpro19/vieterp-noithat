@@ -406,67 +406,78 @@ export class DailyAttendanceApiService {
         hasDataError: Boolean(r.has_data_error),
         isManual: Boolean(r.is_manual),
       }));
-      // Bổ sung các nhân viên có lịch phân ca cho ngày được chọn (kể cả khi chưa đồng bộ / chưa chấm công)
-      if (params?.date && specData) {
-        const targetDate = params.date;
+      // Chỉ hiển thị và bổ sung các nhân viên đã được phân ca cho ngày tương ứng
+      if (specData) {
         const shiftEmployees = ShiftAssignmentApiService.listEmployees(specData);
         const assignments = ShiftAssignmentApiService.listAssignments(specData);
         const shiftOptions = ShiftAssignmentApiService.listWorkShifts(specData);
-        const depts = (specData.departments as Array<Record<string, unknown>> | undefined) ?? [];
-        const existingEmpCodes = new Set(
-          list.filter((r) => r.date === targetDate).map((r) => r.empCode),
-        );
+        const empByCode = new Map(shiftEmployees.map((e) => [e.empCode, e]));
 
-        for (const emp of shiftEmployees) {
-          if (!emp.empCode || existingEmpCodes.has(emp.empCode)) continue;
-          const resolved = resolveShiftForCell(emp, targetDate, assignments, shiftOptions);
-          if (!resolved.rule || resolved.shiftCode === 'OFF') continue;
+        list = list.filter((r) => {
+          const emp = empByCode.get(r.empCode);
+          if (!emp) return false;
+          const resolved = resolveShiftForCell(emp, r.date, assignments, shiftOptions);
+          return Boolean(resolved.rule && resolved.shiftCode !== 'OFF');
+        });
 
-          const deptObj = depts.find((d) => String(d.dept_id) === emp.deptId);
-          const deptName = String(deptObj?.dept_name || emp.deptName || 'Văn phòng');
-          const parentDept =
-            deptName.includes('Xưởng') || deptName.includes('Thi Công') ? 'Sản xuất' : 'Văn phòng';
+        if (params?.date) {
+          const targetDate = params.date;
+          const depts = (specData.departments as Array<Record<string, unknown>> | undefined) ?? [];
+          const existingEmpCodes = new Set(
+            list.filter((r) => r.date === targetDate).map((r) => r.empCode),
+          );
 
-          list.push({
-            id: `DA-${targetDate.replace(/-/g, '')}-${emp.empCode}`,
-            date: targetDate,
-            parentDept,
-            dept: deptName,
-            empCode: emp.empCode,
-            empName: emp.fullName || emp.empCode,
-            shiftCode: resolved.shiftCode,
-            attTypeCode: 'X',
-            workday: 0,
-            workHours: 0,
-            timeIn: '',
-            breakOut: '',
-            breakIn: '',
-            timeOut: '',
-            sourceIn: '',
-            sourceOut: '',
-            lateMins: 0,
-            earlyMins: 0,
-            deductMins: 0,
-            ot1Nt: 0,
-            ot2Nt: 0,
-            ot1Cn: 0,
-            ot2Cn: 0,
-            ot1Nl: 0,
-            ot2Nl: 0,
-            isSiteOt: false,
-            isTravelOt: false,
-            isCompOt: false,
-            calcStart: '',
-            calcEnd: '',
-            ot2Start: '',
-            ot2End: '',
-            leaveStart: '',
-            leaveEnd: '',
-            isHolidayPay: false,
-            isLeavePay: false,
-            hasDataError: false,
-            isManual: false,
-          });
+          for (const emp of shiftEmployees) {
+            if (!emp.empCode || existingEmpCodes.has(emp.empCode)) continue;
+            const resolved = resolveShiftForCell(emp, targetDate, assignments, shiftOptions);
+            if (!resolved.rule || resolved.shiftCode === 'OFF') continue;
+
+            const deptObj = depts.find((d) => String(d.dept_id) === emp.deptId);
+            const deptName = String(deptObj?.dept_name || emp.deptName || 'Văn phòng');
+            const parentDept =
+              deptName.includes('Xưởng') || deptName.includes('Thi Công') ? 'Sản xuất' : 'Văn phòng';
+
+            list.push({
+              id: `DA-${targetDate.replace(/-/g, '')}-${emp.empCode}`,
+              date: targetDate,
+              parentDept,
+              dept: deptName,
+              empCode: emp.empCode,
+              empName: emp.fullName || emp.empCode,
+              shiftCode: resolved.shiftCode,
+              attTypeCode: 'X',
+              workday: 0,
+              workHours: 0,
+              timeIn: '',
+              breakOut: '',
+              breakIn: '',
+              timeOut: '',
+              sourceIn: '',
+              sourceOut: '',
+              lateMins: 0,
+              earlyMins: 0,
+              deductMins: 0,
+              ot1Nt: 0,
+              ot2Nt: 0,
+              ot1Cn: 0,
+              ot2Cn: 0,
+              ot1Nl: 0,
+              ot2Nl: 0,
+              isSiteOt: false,
+              isTravelOt: false,
+              isCompOt: false,
+              calcStart: '',
+              calcEnd: '',
+              ot2Start: '',
+              ot2End: '',
+              leaveStart: '',
+              leaveEnd: '',
+              isHolidayPay: false,
+              isLeavePay: false,
+              hasDataError: false,
+              isManual: false,
+            });
+          }
         }
       }
     }
@@ -556,13 +567,10 @@ export class DailyAttendanceApiService {
 
     const rowMap = new Map<string, DailyAttendanceRow>();
     currentRows
-      .filter((r) => r.date === date)
+      .filter((r) => r.date === date && scheduledShiftByEmp.has(r.empCode))
       .forEach((r) => rowMap.set(r.empCode, { ...r }));
 
-    const allEmpCodes = new Set<string>([
-      ...scheduledShiftByEmp.keys(),
-      ...punchesByEmp.keys(),
-    ]);
+    const allEmpCodes = new Set<string>(scheduledShiftByEmp.keys());
 
     for (const empCode of allEmpCodes) {
       const existing = rowMap.get(empCode);
