@@ -419,9 +419,17 @@ export class AttendanceLogApiService {
         const attCode = String(r.att_code || '');
         const dualKey = makeDualKey(deviceCode, attCode);
         const mapped = resolveDualKeyMapping(deviceCode, attCode, mappings);
+        const normAttNum = (s: string) => (/^\d+$/.test(s) ? String(Number(s)) : s);
         const empByAtt =
           !mapped && attCode
-            ? emps.find((e) => String(e.att_code || '').trim() === attCode.trim())
+            ? emps.find((e) =>
+                String(e.att_code || '')
+                  .split(/[,;|]+/)
+                  .some((part) => {
+                    const p = part.trim();
+                    return p && (p === attCode.trim() || normAttNum(p) === normAttNum(attCode.trim()));
+                  }),
+              )
             : null;
         const empCode =
           mapped?.empCode ||

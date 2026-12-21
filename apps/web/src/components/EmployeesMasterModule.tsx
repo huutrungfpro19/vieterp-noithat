@@ -74,6 +74,27 @@ function fmtDmy(iso?: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
+function parseAttCodes(raw?: string | null): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(raw).split(/[,;|]+/)) {
+    const t = part.trim();
+    if (t && !seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  }
+  return out.slice(0, 2);
+}
+
+function joinAttCodes(c1: string, c2: string): string {
+  const a = c1.trim();
+  const b = c2.trim();
+  if (a && b && a !== b) return `${a}, ${b}`;
+  return a || b;
+}
+
 export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 'active' }: Props) {
   const isArchivedView = mode === 'archived';
   const api = useMemo(() => new EmployeeApiService({ specData, suiteAction: onSuiteAction }), [specData, onSuiteAction]);
@@ -130,6 +151,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
   const [fManagerId, setFManagerId] = useState('');
   const [fShift, setFShift] = useState('CA-VP');
   const [fAttCode, setFAttCode] = useState('');
+  const [fAttCode2, setFAttCode2] = useState('');
   const [fDevice, setFDevice] = useState('MC-VP-01');
   const [fContractType, setFContractType] = useState('TV-60');
   const [fContractEnd, setFContractEnd] = useState('');
@@ -160,6 +182,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
   // Quick Assign AttCode Modal
   const [assignModalEmp, setAssignModalEmp] = useState<EmployeeRecord | null>(null);
   const [quickAttInput, setQuickAttInput] = useState('');
+  const [quickAttInput2, setQuickAttInput2] = useState('');
 
   // Delete Modal
   const [deleteTarget, setDeleteTarget] = useState<EmployeeRecord | null>(null);
@@ -446,6 +469,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
     setFManagerId('');
     setFShift('CA-VP');
     setFAttCode('');
+    setFAttCode2('');
     setFDevice('MC-VP-01');
     setFContractType('TV-60');
     setFContractEnd('');
@@ -490,7 +514,9 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
     setFPositionId(emp.positionId);
     setFManagerId(emp.managerId);
     setFShift(emp.shift);
-    setFAttCode(emp.attCode);
+    const parsedAtt = parseAttCodes(emp.attCode);
+    setFAttCode(parsedAtt[0] || '');
+    setFAttCode2(parsedAtt[1] || '');
     setFDevice(emp.device);
     setFContractType(emp.contractType);
     setFContractEnd(emp.contractEnd);
@@ -573,7 +599,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
           managerId: fManagerId,
           status: fStatus,
           shift: fShift,
-          attCode: fAttCode.trim(),
+          attCode: joinAttCodes(fAttCode, fAttCode2),
           device: fDevice,
           contractType: fContractType,
           contractEnd: fContractEnd,
@@ -603,7 +629,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                   manager: mgrName,
                   status: fStatus,
                   shift: fShift,
-                  attCode: fAttCode.trim(),
+                  attCode: joinAttCodes(fAttCode, fAttCode2),
                   device: fDevice,
                   contractType: fContractType,
                   contractEnd: fContractEnd,
@@ -629,7 +655,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
           positionId: fPositionId,
           managerId: fManagerId,
           shift: fShift,
-          attCode: fAttCode.trim(),
+          attCode: joinAttCodes(fAttCode, fAttCode2),
           device: fDevice,
           contractType: fContractType,
           contractEnd: fContractEnd,
@@ -658,7 +684,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
             managerId: fManagerId,
             manager: mgrName,
             shift: fShift,
-            attCode: fAttCode.trim(),
+            attCode: joinAttCodes(fAttCode, fAttCode2),
             device: fDevice,
             contractType: fContractType,
             contractEnd: fContractEnd,
@@ -682,13 +708,13 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
 
   const handleQuickAssignAtt = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!assignModalEmp || !quickAttInput.trim()) return;
-    const code = quickAttInput.trim();
+    const code = joinAttCodes(quickAttInput, quickAttInput2);
+    if (!assignModalEmp || !code) return;
     setSaving(true);
     try {
       await api.quickAssignAttCode(assignModalEmp.id, code);
       setEmployees((prev) => prev.map((it) => (it.id === assignModalEmp.id ? { ...it, attCode: code } : it)));
-      showToast(`Đã cấp mã chấm công ${code} cho ${assignModalEmp.name}`);
+      showToast(`Đã cấp mã chấm công (${code}) cho ${assignModalEmp.name}`);
       setAssignModalEmp(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Không thể cấp mã', 'error');
@@ -1222,21 +1248,25 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                           {emp.shift} • <span style={{ color: '#64748B', fontWeight: 400 }}>{emp.device}</span>
                         </div>
                         {emp.attCode ? (
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              marginTop: 2,
-                              fontFamily: 'monospace',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              padding: '1px 7px',
-                              borderRadius: 5,
-                              background: '#F1F5F9',
-                              color: '#0F172A',
-                            }}
-                          >
-                            MCC: {emp.attCode}
-                          </span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+                            {parseAttCodes(emp.attCode).map((code, idx) => (
+                              <span
+                                key={code}
+                                style={{
+                                  display: 'inline-block',
+                                  fontFamily: 'monospace',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  padding: '1px 7px',
+                                  borderRadius: 5,
+                                  background: idx === 0 ? '#F1F5F9' : '#EEF2FF',
+                                  color: idx === 0 ? '#0F172A' : '#4338CA',
+                                }}
+                              >
+                                MCC {parseAttCodes(emp.attCode).length > 1 ? idx + 1 : ''}: {code}
+                              </span>
+                            ))}
+                          </div>
                         ) : (
                           <span
                             style={{
@@ -1958,7 +1988,9 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                         <button
                           type="button"
                           onClick={() => {
-                            setQuickAttInput(selectedEmployee.attCode || '');
+                            const parsed = parseAttCodes(selectedEmployee.attCode);
+                            setQuickAttInput(parsed[0] || '');
+                            setQuickAttInput2(parsed[1] || '');
                             setAssignModalEmp(selectedEmployee);
                           }}
                           style={{
@@ -1974,8 +2006,29 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                           {selectedEmployee.attCode ? 'Sửa mã' : '+ Gắn mã'}
                         </button>
                       </div>
-                      <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'monospace', color: selectedEmployee.attCode ? '#6D28D9' : '#B91C1C', marginTop: 3 }}>
-                        {selectedEmployee.attCode || 'Chưa nối mã'}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                        {parseAttCodes(selectedEmployee.attCode).length > 0 ? (
+                          parseAttCodes(selectedEmployee.attCode).map((c, idx) => (
+                            <span
+                              key={c}
+                              style={{
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                fontFamily: 'monospace',
+                                color: '#6D28D9',
+                                background: '#EDE9FE',
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                              }}
+                            >
+                              MCC {idx + 1}: {c}
+                            </span>
+                          ))
+                        ) : (
+                          <span style={{ fontSize: 13.5, fontWeight: 700, fontFamily: 'monospace', color: '#B91C1C' }}>
+                            Chưa nối mã
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -2329,8 +2382,12 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                     <input type="text" value={fDevice} onChange={(e) => setFDevice(e.target.value)} placeholder="VD: MC-VP-01" className="input" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Mã chấm công (`att_code`)</label>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Mã chấm công 1</label>
                     <input type="text" value={fAttCode} onChange={(e) => setFAttCode(e.target.value)} placeholder="VD: 1008" className="input" />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Mã chấm công 2 (tùy chọn)</label>
+                    <input type="text" value={fAttCode2} onChange={(e) => setFAttCode2(e.target.value)} placeholder="VD: 2008" className="input" />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Trạng thái</label>
@@ -2388,7 +2445,16 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
             <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 12 }}>
               Nhân viên: <strong>{assignModalEmp.name}</strong> ({assignModalEmp.code})
             </div>
-            <input type="text" value={quickAttInput} onChange={(e) => setQuickAttInput(e.target.value)} className="input" placeholder="Nhập mã chấm công..." required />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Mã chấm công 1 *</label>
+                <input type="text" value={quickAttInput} onChange={(e) => setQuickAttInput(e.target.value)} className="input" placeholder="Nhập mã chấm công 1..." required />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Mã chấm công 2 (tùy chọn)</label>
+                <input type="text" value={quickAttInput2} onChange={(e) => setQuickAttInput2(e.target.value)} className="input" placeholder="Nhập mã chấm công 2 (nếu có)..." />
+              </div>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
               <button type="button" onClick={() => setAssignModalEmp(null)} style={{ height: 32, padding: '0 12px', borderRadius: 7, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}>
                 Hủy

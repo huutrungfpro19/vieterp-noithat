@@ -258,8 +258,10 @@ export default function DailyRollcallReportModule({ specData }: Props) {
     }
     for (const e of rawEmps) {
       const empId = String(e.emp_id || '');
-      const att = normalizeAttCode(e.att_code);
-      if (att) mapAttToEmp.set(att, empId);
+      for (const part of String(e.att_code || '').split(/[,;|]+/)) {
+        const att = normalizeAttCode(part);
+        if (att) mapAttToEmp.set(att, empId);
+      }
       const idNorm = normalizeAttCode(empId);
       if (idNorm) mapAttToEmp.set(idNorm, empId);
     }

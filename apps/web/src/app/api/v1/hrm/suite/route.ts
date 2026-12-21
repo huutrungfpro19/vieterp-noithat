@@ -3284,7 +3284,16 @@ export async function POST(req: NextRequest) {
             normDeviceAlias(String(m.device || '')) === devNorm),
       );
       if (exactMap?.emp_id) return String(exactMap.emp_id);
-      const empByAtt = employeesData.find((e) => String(e.att_code || '').trim() === attCode);
+      const normNum = (s: string) => (/^\d+$/.test(s) ? String(Number(s)) : s);
+      const targetNorm = normNum(attCode);
+      const empByAtt = employeesData.find((e) =>
+        String(e.att_code || '')
+          .split(/[,;|]+/)
+          .some((part) => {
+            const p = part.trim();
+            return p && (p === attCode || normNum(p) === targetNorm);
+          }),
+      );
       return empByAtt?.emp_id ? String(empByAtt.emp_id) : null;
     };
 
