@@ -193,7 +193,7 @@ export class LaborContractApiService {
       return [...MOCK_LABOR_CONTRACTS];
     }
     const rows = this.specData?.contracts || [];
-    if (rows.length === 0) return [...MOCK_LABOR_CONTRACTS];
+    if (rows.length === 0) return [];
 
     const emps = this.specData?.employees || [];
     const depts = this.specData?.departments || [];

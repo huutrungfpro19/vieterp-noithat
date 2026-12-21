@@ -43,11 +43,11 @@ type ViewMode = 'table' | 'renewal';
 export default function LaborContractsMasterModule({ specData, onSuiteAction }: Props) {
   const api = useMemo(() => new LaborContractApiService({ specData, suiteAction: onSuiteAction }), [specData, onSuiteAction]);
 
-  const [contracts, setContracts] = useState<LaborContractRecord[]>(() => [...MOCK_LABOR_CONTRACTS]);
+  const [contracts, setContracts] = useState<LaborContractRecord[]>([]);
   useEffect(() => {
     let mounted = true;
     api.list().then((rows) => {
-      if (mounted && rows.length > 0) setContracts(rows);
+      if (mounted) setContracts(rows);
     });
     return () => {
       mounted = false;
