@@ -553,6 +553,38 @@ export default function ErpApp() {
     }
   }, [sessionUser, activeView, loadAttendance, loadHrSuite]);
 
+  useEffect(() => {
+    if (!sessionUser) return;
+    const onRefresh = () => {
+      void loadHrSuite().catch(() => {});
+    };
+    window.addEventListener('hrm:refresh-suite', onRefresh);
+
+    const runBgBiotimeCheck = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch('/api/v1/hrm/biotime-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ incremental: true }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { insertedNew?: number };
+        if (data.insertedNew && data.insertedNew > 0) {
+          void loadHrSuite().catch(() => {});
+        }
+      } catch {
+        // ignore transient background poll errors
+      }
+    };
+
+    const timer = window.setInterval(runBgBiotimeCheck, 60_000);
+    return () => {
+      window.removeEventListener('hrm:refresh-suite', onRefresh);
+      window.clearInterval(timer);
+    };
+  }, [sessionUser, loadHrSuite]);
+
   const handleLogin = async (e: React.FormEvent, overrideEmail?: string) => {
     e.preventDefault();
     setLoginLoading(true);

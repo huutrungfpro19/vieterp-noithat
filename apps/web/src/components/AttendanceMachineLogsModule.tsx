@@ -120,6 +120,8 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+  const [lastAutoSync, setLastAutoSync] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' | 'info' } | null>(
     null,
   );
@@ -128,6 +130,41 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3200);
   };
+
+  useEffect(() => {
+    if (!autoSyncEnabled) return;
+    let cancelled = false;
+    const checkSheet = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch('/api/v1/hrm/biotime-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sheetUrl: biotimeSheetUrl.trim(),
+            incremental: true,
+          }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { insertedNew?: number };
+        const now = new Date();
+        const hhmmss = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        if (!cancelled) setLastAutoSync(hhmmss);
+        if (data.insertedNew && data.insertedNew > 0 && !cancelled) {
+          window.dispatchEvent(new CustomEvent('hrm:refresh-suite'));
+          showToast(`Tự động cập nhật ${data.insertedNew} dòng chấm công mới từ srv-biotime.`);
+        }
+      } catch {
+        // ignore transient network errors during background poll
+      }
+    };
+    void checkSheet();
+    const timer = window.setInterval(checkSheet, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [autoSyncEnabled, biotimeSheetUrl]);
 
   // Filtered logs
   const filteredLogs = useMemo(() => {
@@ -543,6 +580,37 @@ export default function AttendanceMachineLogsModule({ specData, onSuiteAction }:
                 Giờ Vào / Ra
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setAutoSyncEnabled((v) => !v)}
+              title="Bật/tắt tự động kiểm tra dòng chấm công mới từ srv-biotime mỗi 30 giây"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: `1px solid ${autoSyncEnabled ? '#BBF7D0' : '#E2E8F0'}`,
+                background: autoSyncEnabled ? '#ECFDF5' : '#F8FAFC',
+                color: autoSyncEnabled ? '#047857' : '#64748B',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: autoSyncEnabled ? '#10B981' : '#94A3B8',
+                }}
+              />
+              {autoSyncEnabled
+                ? `Tự động 30s${lastAutoSync ? ` • ${lastAutoSync}` : ''}`
+                : 'Tự động: Tắt'}
+            </button>
 
             <button
               type="button"
