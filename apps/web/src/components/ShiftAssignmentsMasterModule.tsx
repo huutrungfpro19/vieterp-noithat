@@ -20,6 +20,7 @@ import {
 import type { HrSpecData } from '@/components/HrSuiteModule';
 import type { SuiteActionFn } from '@/lib/orgApiService';
 import {
+  isEmployeeTerminatedOnDate,
   resolveShiftForCell,
   SCOPE_META,
   type ShiftAssignmentRecord,
@@ -34,10 +35,6 @@ interface Props {
 }
 
 type ViewMode = 'employees' | 'rules' | 'archived';
-
-function isArchivedEmployee(emp: ShiftEmployeeItem): boolean {
-  return emp.employeeStatus === 'inactive' || Boolean(emp.terminationDecision);
-}
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -69,13 +66,16 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
   const shifts = useMemo(() => ShiftAssignmentApiService.listWorkShifts(specData), [specData]);
   const employees = useMemo(() => ShiftAssignmentApiService.listEmployees(specData), [specData]);
 
+  const [viewMode, setViewMode] = useState<ViewMode>('employees');
+  const [referenceDate, setReferenceDate] = useState<string>(() => toIsoDate(new Date()));
+
   const activeEmployees = useMemo(
-    () => employees.filter((e) => !isArchivedEmployee(e)),
-    [employees],
+    () => employees.filter((e) => !isEmployeeTerminatedOnDate(e, referenceDate)),
+    [employees, referenceDate],
   );
   const archivedEmployees = useMemo(
-    () => employees.filter((e) => isArchivedEmployee(e)),
-    [employees],
+    () => employees.filter((e) => isEmployeeTerminatedOnDate(e, referenceDate)),
+    [employees, referenceDate],
   );
   const archivedEmpCodes = useMemo(
     () => new Set(archivedEmployees.map((e) => e.empCode)),
@@ -90,8 +90,6 @@ export default function ShiftAssignmentsMasterModule({ specData, onSuiteAction }
     setAssignments(ShiftAssignmentApiService.listAssignments(specData));
   }, [specData]);
 
-  const [viewMode, setViewMode] = useState<ViewMode>('employees');
-  const [referenceDate, setReferenceDate] = useState<string>(() => toIsoDate(new Date()));
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
   const [shiftFilter, setShiftFilter] = useState('all');

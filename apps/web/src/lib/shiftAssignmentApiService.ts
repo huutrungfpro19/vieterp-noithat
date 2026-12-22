@@ -311,6 +311,14 @@ function isDateInRange(dateStr: string, startDate: string, endDate: string | nul
   return true;
 }
 
+export function isEmployeeTerminatedOnDate(emp: ShiftEmployeeItem, dateStr: string): boolean {
+  if (emp.employeeStatus === 'inactive') return true;
+  if (!emp.terminationDecision) return false;
+  const effectiveDate = emp.terminationDecision.lastWorkDate;
+  if (!effectiveDate) return true;
+  return dateStr >= effectiveDate;
+}
+
 export function resolveShiftForCell(
   employee: ShiftEmployeeItem,
   dateStr: string,

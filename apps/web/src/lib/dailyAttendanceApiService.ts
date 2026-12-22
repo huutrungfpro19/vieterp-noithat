@@ -3,7 +3,11 @@ import type { SuiteActionFn } from './orgApiService';
 import { AttendanceLogApiService } from './attendanceLogApiService';
 import { MobileAttendanceApiService } from './mobileAttendanceApiService';
 import { WorkShiftApiService, type WorkShiftRecord } from './workShiftApiService';
-import { ShiftAssignmentApiService, resolveShiftForCell } from './shiftAssignmentApiService';
+import {
+  ShiftAssignmentApiService,
+  isEmployeeTerminatedOnDate,
+  resolveShiftForCell,
+} from './shiftAssignmentApiService';
 import {
   calculateDeductByTiers,
   LateEarlyRuleApiService,
@@ -415,7 +419,7 @@ export class DailyAttendanceApiService {
 
         list = list.filter((r) => {
           const emp = empByCode.get(r.empCode);
-          if (!emp) return false;
+          if (!emp || isEmployeeTerminatedOnDate(emp, r.date)) return false;
           const resolved = resolveShiftForCell(emp, r.date, assignments, shiftOptions);
           return Boolean(resolved.rule && resolved.shiftCode !== 'OFF');
         });
@@ -429,6 +433,7 @@ export class DailyAttendanceApiService {
 
           for (const emp of shiftEmployees) {
             if (!emp.empCode || existingEmpCodes.has(emp.empCode)) continue;
+            if (isEmployeeTerminatedOnDate(emp, targetDate)) continue;
             const resolved = resolveShiftForCell(emp, targetDate, assignments, shiftOptions);
             if (!resolved.rule || resolved.shiftCode === 'OFF') continue;
 
@@ -555,10 +560,10 @@ export class DailyAttendanceApiService {
       punchesByEmp.set(m.empCode, arr);
     });
 
-    // Tập hợp nhân viên có lịch phân ca trong ngày
+    // Tập hợp nhân viên có lịch phân ca trong ngày (loại nhân viên đã nghỉ việc từ ngày hiệu lực)
     const scheduledShiftByEmp = new Map<string, string>();
     for (const emp of shiftEmployees) {
-      if (!emp.empCode) continue;
+      if (!emp.empCode || isEmployeeTerminatedOnDate(emp, date)) continue;
       const resolved = resolveShiftForCell(emp, date, assignments, shiftOptions);
       if (resolved.rule && resolved.shiftCode !== 'OFF') {
         scheduledShiftByEmp.set(emp.empCode, resolved.shiftCode);
