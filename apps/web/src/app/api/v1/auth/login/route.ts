@@ -56,6 +56,12 @@ export async function POST(req: NextRequest) {
 
     if (appUserRes.data.length > 0) {
       const au = appUserRes.data[0];
+      if (au.status === 'archived') {
+        return NextResponse.json(
+          { error: 'Tài khoản này đã được chuyển vào Khu vực Lưu trữ và không còn hiệu lực đăng nhập.' },
+          { status: 403 },
+        );
+      }
       if (au.status === 'locked') {
         return NextResponse.json({ error: 'Tài khoản này đang bị tạm khóa.' }, { status: 403 });
       }

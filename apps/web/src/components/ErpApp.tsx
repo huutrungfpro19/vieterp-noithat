@@ -244,7 +244,7 @@ export default function ErpApp() {
         return;
       }
 
-      if (matchedUser.status === 'locked') {
+      if (matchedUser.status === 'locked' || matchedUser.status === 'archived') {
         setSessionUser(null);
         try {
           localStorage.removeItem('vieterp_session_user');
@@ -252,7 +252,12 @@ export default function ErpApp() {
         } catch {
           // ignore storage errors
         }
-        notify('error', 'Tài khoản của bạn đã bị khóa bởi Quản trị viên.');
+        notify(
+          'error',
+          matchedUser.status === 'archived'
+            ? 'Tài khoản của bạn đã được chuyển vào Khu vực Lưu trữ và không còn hiệu lực.'
+            : 'Tài khoản của bạn đã bị khóa bởi Quản trị viên.',
+        );
         return;
       }
 

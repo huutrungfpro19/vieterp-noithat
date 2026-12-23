@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -12,6 +13,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
@@ -34,7 +36,7 @@ interface Props {
   onPermissionsUpdated?: () => void;
 }
 
-type TabKey = 'users' | 'matrix' | 'cross';
+type TabKey = 'users' | 'archive' | 'matrix' | 'cross';
 
 const SCOPE_LABELS: Record<string, string> = {
   own: 'Cá nhân',
@@ -60,7 +62,7 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
     positionId: '',
     dataScope: 'dept' as 'own' | 'dept' | 'cross' | 'all',
     crossDepartments: [] as string[],
-    status: 'active' as 'active' | 'locked',
+    status: 'active' as 'active' | 'locked' | 'archived',
   });
 
   // Tab 2 Matrix state
@@ -131,7 +133,7 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
   const userByEmpMap = useMemo(() => {
     const m = new Map<string, AppUserRecord[]>();
     for (const u of data?.users ?? []) {
-      if (!u.employee_id) continue;
+      if (!u.employee_id || u.status === 'archived') continue;
       const list = m.get(u.employee_id) ?? [];
       list.push(u);
       m.set(u.employee_id, list);
@@ -139,8 +141,13 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
     return m;
   }, [data?.users]);
 
+  const archivedUsers = useMemo(
+    () => (data?.users ?? []).filter((u) => u.status === 'archived'),
+    [data?.users],
+  );
+
   const diagnostics = useMemo(() => {
-    const users = data?.users ?? [];
+    const users = (data?.users ?? []).filter((u) => u.status !== 'archived');
     const employees = data?.employees ?? [];
     const unlinkedUsers = users.filter((u) => !u.employee_id || !empMap.has(u.employee_id));
     const duplicateEmpLinks = Array.from(userByEmpMap.entries())
@@ -171,6 +178,7 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
   const filteredUsers = useMemo<AppUserRecord[]>(() => {
     const q = search.trim().toLowerCase();
     return (data?.users ?? []).filter((u) => {
+      if (u.status === 'archived') return false;
       const emp = empMap.get(u.employee_id);
       const pos = posMap.get(u.position_id);
       return (
@@ -181,6 +189,20 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
       );
     });
   }, [data?.users, search, empMap, posMap]);
+
+  const filteredArchivedUsers = useMemo<AppUserRecord[]>(() => {
+    const q = search.trim().toLowerCase();
+    return archivedUsers.filter((u) => {
+      const emp = empMap.get(u.employee_id);
+      const pos = posMap.get(u.position_id);
+      return (
+        !q ||
+        `${u.user_id} ${u.email} ${u.employee_id} ${emp?.full_name ?? ''} ${pos?.position_name ?? ''}`
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [archivedUsers, search, empMap, posMap]);
 
   const permLookup = useMemo(() => {
     const m = new Map<string, PositionFeaturePermRecord>();
@@ -410,10 +432,11 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
           </div>
         </div>
 
-        {/* 3 Main Tabs */}
+        {/* 4 Main Tabs */}
         <div style={{ padding: '0 20px', borderBottom: '1px solid #E2E3FB', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {[
             { key: 'users' as TabKey, label: 'Tài khoản & Gắn nhân viên', icon: Users },
+            { key: 'archive' as TabKey, label: `Khu vực Lưu trữ (${archivedUsers.length})`, icon: Archive },
             { key: 'matrix' as TabKey, label: 'Ma trận Phân quyền (Theo Vị trí)', icon: FolderTree },
             { key: 'cross' as TabKey, label: 'Quyền Liên phòng ban & 360°', icon: Network },
           ].map((tab) => {
@@ -685,18 +708,22 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm"
-                                      style={{ color: '#dc2626' }}
+                                      style={{ color: '#b45309' }}
                                       onClick={() => {
-                                        if (window.confirm(`Xóa tài khoản ${u.email} (${u.user_id})?`)) {
+                                        if (
+                                          window.confirm(
+                                            `Chuyển tài khoản ${u.email} (${u.user_id}) vào Khu vực Lưu trữ?\nTài khoản sẽ mất hiệu lực và bị chặn đăng nhập cho tới khi được khôi phục.`,
+                                          )
+                                        ) {
                                           runAction(
-                                            { action: 'DELETE_APP_USER', userId: u.user_id },
-                                            `Đã xóa tài khoản ${u.email}`,
+                                            { action: 'ARCHIVE_APP_USER', userId: u.user_id },
+                                            `Đã chuyển ${u.email} vào Khu vực Lưu trữ`,
                                           );
                                         }
                                       }}
-                                      title="Xóa tài khoản"
+                                      title="Chuyển vào Khu vực Lưu trữ (vô hiệu hóa đăng nhập)"
                                     >
-                                      <Trash2 size={12} />
+                                      <Archive size={12} /> Lưu trữ
                                     </button>
                                   )}
                                 </div>
@@ -704,6 +731,134 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
                             </tr>
                           );
                         })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: ARCHIVE (KHU VỰC LƯU TRỮ) */}
+              {activeTab === 'archive' && (
+                <div>
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      border: '1px solid #fed7aa',
+                      background: '#fff7ed',
+                      color: '#9a3412',
+                      fontSize: 12.5,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <strong>Khu vực Lưu trữ Tài khoản:</strong> Tất cả tài khoản trong khu vực này đã{' '}
+                      <strong>mất hiệu lực và bị chặn đăng nhập</strong>. Chỉ tại đây mới có quyền{' '}
+                      <strong>Xóa vĩnh viễn</strong> hoặc <strong>Khôi phục</strong> lại tài khoản.
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                    <div style={{ position: 'relative' }}>
+                      <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: '#64748B' }} />
+                      <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Tìm tài khoản đã lưu trữ..."
+                        style={{ padding: '7px 12px 7px 30px', background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, minWidth: 260 }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="table-wrap">
+                    <table className="erp-table">
+                      <thead>
+                        <tr>
+                          <th>Mã TK</th>
+                          <th>Email / Mã NV</th>
+                          <th>Nhân viên gắn kết</th>
+                          <th>Vị trí – Chức danh</th>
+                          <th>Trạng thái</th>
+                          <th>Thao tác (Khôi phục / Xóa)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredArchivedUsers.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                              Khu vực Lưu trữ đang trống.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredArchivedUsers.map((u) => {
+                            const emp = empMap.get(u.employee_id);
+                            const pos = posMap.get(u.position_id);
+                            const deptName = emp ? deptMap.get(emp.dept_id) ?? emp.dept_id : '';
+                            return (
+                              <tr key={u.user_id} style={{ background: '#fafafa' }}>
+                                <td className="mono">{u.user_id}</td>
+                                <td className="mono" style={{ color: '#64748B' }}>{u.email}</td>
+                                <td>
+                                  <div>
+                                    <span className="mono" style={{ fontWeight: 700, color: '#475569', background: '#f1f5f9', padding: '1px 6px', borderRadius: 4, marginRight: 6 }}>
+                                      {u.employee_id || '—'}
+                                    </span>
+                                    <span style={{ fontWeight: 600 }}>{emp?.full_name ?? u.employee_id ?? '—'}</span>
+                                  </div>
+                                  {deptName && <div style={{ fontSize: 11, color: '#64748B' }}>{deptName}</div>}
+                                </td>
+                                <td>
+                                  <span className="badge badge-info">{pos?.code ?? u.position_id}</span>{' '}
+                                  <span style={{ fontSize: 12.5 }}>{pos?.position_name ?? u.position_id}</span>
+                                </td>
+                                <td>
+                                  <span className="badge badge-danger">Đã lưu trữ • Chặn đăng nhập</span>
+                                </td>
+                                <td>
+                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{ color: '#15803d' }}
+                                      onClick={() =>
+                                        runAction(
+                                          { action: 'RESTORE_APP_USER', userId: u.user_id },
+                                          `Đã khôi phục tài khoản ${u.email}`,
+                                        )
+                                      }
+                                    >
+                                      <RotateCcw size={12} /> Khôi phục
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{ color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
+                                      onClick={() => {
+                                        if (
+                                          window.confirm(
+                                            `XÓA VĨNH VIỄN tài khoản ${u.email} (${u.user_id})?\nThao tác này không thể hoàn tác!`,
+                                          )
+                                        ) {
+                                          runAction(
+                                            { action: 'DELETE_APP_USER', userId: u.user_id },
+                                            `Đã xóa vĩnh viễn tài khoản ${u.email}`,
+                                          );
+                                        }
+                                      }}
+                                    >
+                                      <Trash2 size={12} /> Xóa vĩnh viễn
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>

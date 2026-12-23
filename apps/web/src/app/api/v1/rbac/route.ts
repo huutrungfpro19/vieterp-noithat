@@ -195,11 +195,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Không tìm thấy nhân viên có mã "${employeeId}" trong hồ sơ nhân sự.` }, { status: 404 });
     }
 
-    // Enforce 1-to-1 link: 1 Mã số nhân viên <-> 1 Tài khoản đăng nhập
-    const dupCheck = await sbFetch<{ user_id: string; email: string }[]>(
-      `app_users?select=user_id,email&employee_id=eq.${encodeURIComponent(employeeId)}`,
+    // Enforce 1-to-1 link among non-archived accounts: 1 Mã số nhân viên <-> 1 Tài khoản hoạt động/khóa
+    const dupCheck = await sbFetch<{ user_id: string; email: string; status: string }[]>(
+      `app_users?select=user_id,email,status&employee_id=eq.${encodeURIComponent(employeeId)}`,
     );
-    const conflictUser = dupCheck.data.find((u) => u.user_id !== userId);
+    const conflictUser = dupCheck.data.find((u) => u.user_id !== userId && u.status !== 'archived');
     if (conflictUser) {
       return NextResponse.json(
         { error: `Mã nhân viên ${employeeId} đã được liên kết với tài khoản ${conflictUser.email} (${conflictUser.user_id}).` },
@@ -252,14 +252,69 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, userId });
   }
 
+  if (action === 'ARCHIVE_APP_USER') {
+    const userId = String(body.userId || '').trim();
+    if (!userId) return NextResponse.json({ error: 'Thiếu mã tài khoản.' }, { status: 400 });
+    if (userId === 'USR-01') {
+      return NextResponse.json({ error: 'Không thể lưu trữ tài khoản quản trị gốc (USR-01).' }, { status: 400 });
+    }
+    await sbFetch(`app_users?user_id=eq.${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'archived' }),
+    });
+    await sbAudit(actor.name, 'ARCHIVE_APP_USER', 'APP_USER', userId, `Chuyển tài khoản ${userId} vào Khu vực Lưu trữ (vô hiệu hóa đăng nhập)`);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'RESTORE_APP_USER') {
+    const userId = String(body.userId || '').trim();
+    if (!userId) return NextResponse.json({ error: 'Thiếu mã tài khoản.' }, { status: 400 });
+    const targetRes = await sbFetch<{ user_id: string; employee_id: string; email: string }[]>(
+      `app_users?select=user_id,employee_id,email&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+    );
+    const target = targetRes.data[0];
+    if (!target) return NextResponse.json({ error: 'Không tìm thấy tài khoản.' }, { status: 404 });
+
+    if (target.employee_id) {
+      const dupCheck = await sbFetch<{ user_id: string; email: string; status: string }[]>(
+        `app_users?select=user_id,email,status&employee_id=eq.${encodeURIComponent(target.employee_id)}`,
+      );
+      const conflictUser = dupCheck.data.find((u) => u.user_id !== userId && u.status !== 'archived');
+      if (conflictUser) {
+        return NextResponse.json(
+          { error: `Không thể khôi phục: Mã NV ${target.employee_id} đang được gắn cho tài khoản ${conflictUser.email}.` },
+          { status: 409 },
+        );
+      }
+    }
+
+    await sbFetch(`app_users?user_id=eq.${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'active' }),
+    });
+    await sbAudit(actor.name, 'RESTORE_APP_USER', 'APP_USER', userId, `Khôi phục tài khoản ${target.email} từ Khu vực Lưu trữ`);
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === 'DELETE_APP_USER') {
     const userId = String(body.userId || '').trim();
     if (!userId) return NextResponse.json({ error: 'Thiếu mã tài khoản.' }, { status: 400 });
     if (userId === 'USR-01') {
       return NextResponse.json({ error: 'Không thể xóa tài khoản quản trị gốc (USR-01).' }, { status: 400 });
     }
+    const checkRes = await sbFetch<{ user_id: string; status: string; email: string }[]>(
+      `app_users?select=user_id,status,email&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+    );
+    const target = checkRes.data[0];
+    if (!target) return NextResponse.json({ error: 'Không tìm thấy tài khoản.' }, { status: 404 });
+    if (target.status !== 'archived') {
+      return NextResponse.json(
+        { error: 'Chỉ được phép xóa vĩnh viễn tài khoản đã được chuyển vào Khu vực Lưu trữ.' },
+        { status: 400 },
+      );
+    }
     await sbFetch(`app_users?user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' });
-    await sbAudit(actor.name, 'DELETE_APP_USER', 'APP_USER', userId, `Xóa tài khoản ${userId}`);
+    await sbAudit(actor.name, 'DELETE_APP_USER', 'APP_USER', userId, `Xóa vĩnh viễn tài khoản lưu trữ ${target.email} (${userId})`);
     return NextResponse.json({ ok: true });
   }
 

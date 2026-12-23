@@ -7,7 +7,7 @@ export interface AppUserRecord {
   position_id: string;
   data_scope: 'own' | 'dept' | 'cross' | 'all';
   cross_departments: string[];
-  status: 'active' | 'locked';
+  status: 'active' | 'locked' | 'archived';
   last_login_at: string | null;
 }
 
