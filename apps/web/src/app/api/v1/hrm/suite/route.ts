@@ -86,6 +86,7 @@ export async function GET() {
       shiftAssignments: [],
       attendanceLogs: [],
       mobileAttendanceLogs: [],
+      mobileAttendanceLocations: [],
       dailyAttendanceSheets: [],
       leaveRequests: [],
       midShiftLeaveRequests: [],
@@ -143,6 +144,7 @@ export async function GET() {
     shiftAssignments,
     attendanceLogs,
     mobileAttendanceLogs,
+    mobileAttendanceLocations,
     dailyAttendanceSheets,
     leaveRequests,
     midShiftLeaveRequests,
@@ -218,6 +220,7 @@ export async function GET() {
     sbFetch<Record<string, unknown>[]>('hr_shift_assignments?select=*&order=created_at.desc'),
     sbFetchAll<Record<string, unknown>>('hr_attendance_logs?select=*&order=check_time.desc'),
     sbFetch<Record<string, unknown>[]>('hr_mobile_attendance_logs?select=*&order=check_time.desc'),
+    sbFetch<Record<string, unknown>[]>('hr_mobile_attendance_locations?select=*&order=is_active.desc,created_at.desc'),
     sbFetchAll<Record<string, unknown>>('hr_daily_attendance_sheets?select=*&order=work_date.desc,parent_dept.asc,dept.asc,emp_code.asc'),
     sbFetch<Record<string, unknown>[]>('hr_leave_requests?select=*&order=created_at.desc'),
     sbFetch<Record<string, unknown>[]>('hr_mid_shift_leave_requests?select=*&order=created_at.desc'),
@@ -295,6 +298,7 @@ export async function GET() {
     shiftAssignments: shiftAssignments.data,
     attendanceLogs: attendanceLogs.data,
     mobileAttendanceLogs: mobileAttendanceLogs.data,
+    mobileAttendanceLocations: mobileAttendanceLocations.data,
     dailyAttendanceSheets: dailyAttendanceSheets.data,
     leaveRequests: leaveRequests.data,
     midShiftLeaveRequests: midShiftLeaveRequests.data,
@@ -3438,37 +3442,224 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, imported: records.length });
   }
 
-  // 3.3 TONG HOP CONG TU MOBILE APP (hr_mobile_attendance_logs)
+  // 3.3 TONG HOP CONG TU MOBILE APP (hr_mobile_attendance_logs & hr_mobile_attendance_locations)
+  if (action === 'CREATE_MOBILE_LOCATION') {
+    const siteCode = String(body.siteCode || '').trim().toUpperCase();
+    const siteName = String(body.siteName || '').trim();
+    const gpsLat = Number(body.gpsLat);
+    const gpsLng = Number(body.gpsLng);
+    const allowedRadiusM = Math.max(10, Number(body.allowedRadiusM ?? 150));
+    const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
+    const address = String(body.address || '').trim();
+    const note = String(body.note || '').trim();
+
+    if (!siteCode || !siteName || Number.isNaN(gpsLat) || Number.isNaN(gpsLng)) {
+      return NextResponse.json(
+        { error: 'Vui lòng nhập đầy đủ mã vị trí, tên vị trí và tọa độ GPS hợp lệ.' },
+        { status: 400 },
+      );
+    }
+
+    const locationId = String(body.id || `LOC-${Date.now().toString().slice(-6)}`);
+    await sbFetch('hr_mobile_attendance_locations', {
+      method: 'POST',
+      body: JSON.stringify({
+        location_id: locationId,
+        site_code: siteCode,
+        site_name: siteName,
+        address,
+        gps_lat: gpsLat,
+        gps_lng: gpsLng,
+        allowed_radius_m: allowedRadiusM,
+        is_active: isActive,
+        note,
+        created_by: actor.name,
+      }),
+    });
+    await sbAudit(
+      actor.name,
+      'MOBILE_LOCATION_CREATE',
+      'HR_MOBILE_LOCATION',
+      locationId,
+      `Tạo vị trí chấm công ${siteCode} - ${siteName} (${gpsLat}, ${gpsLng}, R=${allowedRadiusM}m)`,
+    );
+    return NextResponse.json({ ok: true, locationId });
+  }
+
+  if (action === 'UPDATE_MOBILE_LOCATION') {
+    const locationId = String(body.id || body.locationId || '').trim();
+    if (!locationId) {
+      return NextResponse.json({ error: 'Thiếu locationId.' }, { status: 400 });
+    }
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (body.siteCode !== undefined) patch.site_code = String(body.siteCode).trim().toUpperCase();
+    if (body.siteName !== undefined) patch.site_name = String(body.siteName).trim();
+    if (body.address !== undefined) patch.address = String(body.address).trim();
+    if (body.gpsLat !== undefined && !Number.isNaN(Number(body.gpsLat))) {
+      patch.gps_lat = Number(body.gpsLat);
+    }
+    if (body.gpsLng !== undefined && !Number.isNaN(Number(body.gpsLng))) {
+      patch.gps_lng = Number(body.gpsLng);
+    }
+    if (body.allowedRadiusM !== undefined) {
+      patch.allowed_radius_m = Math.max(10, Number(body.allowedRadiusM));
+    }
+    if (body.isActive !== undefined) patch.is_active = Boolean(body.isActive);
+    if (body.note !== undefined) patch.note = String(body.note).trim();
+
+    await sbFetch(`hr_mobile_attendance_locations?location_id=eq.${encodeURIComponent(locationId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    await sbAudit(actor.name, 'MOBILE_LOCATION_UPDATE', 'HR_MOBILE_LOCATION', locationId, `Cập nhật vị trí chấm công ${locationId}`);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'TOGGLE_MOBILE_LOCATION') {
+    const locationId = String(body.id || body.locationId || '').trim();
+    const isActive = Boolean(body.isActive);
+    if (!locationId) {
+      return NextResponse.json({ error: 'Thiếu locationId.' }, { status: 400 });
+    }
+    await sbFetch(`hr_mobile_attendance_locations?location_id=eq.${encodeURIComponent(locationId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: isActive, updated_at: new Date().toISOString() }),
+    });
+    await sbAudit(
+      actor.name,
+      'MOBILE_LOCATION_TOGGLE',
+      'HR_MOBILE_LOCATION',
+      locationId,
+      `${isActive ? 'Kích hoạt' : 'Ngưng hiệu lực'} vị trí chấm công ${locationId}`,
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'DELETE_MOBILE_LOCATION') {
+    const locationId = String(body.id || body.locationId || '').trim();
+    if (!locationId) {
+      return NextResponse.json({ error: 'Thiếu locationId.' }, { status: 400 });
+    }
+    await sbFetch(`hr_mobile_attendance_locations?location_id=eq.${encodeURIComponent(locationId)}`, {
+      method: 'DELETE',
+    });
+    await sbAudit(actor.name, 'MOBILE_LOCATION_DELETE', 'HR_MOBILE_LOCATION', locationId, `Xóa vị trí chấm công ${locationId}`);
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === 'SYNC_MOBILE_ATTENDANCE_LOGS') {
     const records = Array.isArray(body.records) ? (body.records as Array<Record<string, unknown>>) : [];
-    if (records.length > 0) {
+    const activeLocRes = await sbFetch<Array<Record<string, unknown>>>(
+      'hr_mobile_attendance_locations?is_active=eq.true&select=*',
+    );
+    const activeLocations = activeLocRes.data ?? [];
+
+    const haversineMeters = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    };
+
+    const validPayloads: Array<Record<string, unknown>> = [];
+    const rejectedReasons: string[] = [];
+
+    records.forEach((r, i) => {
+      const reqSiteCode = String(r.siteCode || '').trim().toUpperCase();
+      const gpsLat = Number(r.gpsLat ?? 0);
+      const gpsLng = Number(r.gpsLng ?? 0);
+
+      let matchedLoc: Record<string, unknown> | undefined = activeLocations.find(
+        (loc) => String(loc.site_code || '').trim().toUpperCase() === reqSiteCode,
+      );
+      let computedDistance = matchedLoc
+        ? haversineMeters(gpsLat, gpsLng, Number(matchedLoc.gps_lat), Number(matchedLoc.gps_lng))
+        : Infinity;
+
+      if (!matchedLoc) {
+        // Fallback: match by nearest active location within allowed radius
+        for (const loc of activeLocations) {
+          const dist = haversineMeters(gpsLat, gpsLng, Number(loc.gps_lat), Number(loc.gps_lng));
+          const rad = Number(loc.allowed_radius_m ?? 150);
+          if (dist <= rad && dist < computedDistance) {
+            matchedLoc = loc;
+            computedDistance = dist;
+          }
+        }
+      }
+
+      if (!matchedLoc) {
+        rejectedReasons.push(
+          `${String(r.empCode || 'NV')}: Vị trí "${reqSiteCode || `${gpsLat}, ${gpsLng}`}" không nằm trong danh sách vị trí đang còn hiệu lực.`,
+        );
+        return;
+      }
+
+      const allowedRadiusM = Number(matchedLoc.allowed_radius_m ?? 150);
+      if (computedDistance > allowedRadiusM) {
+        rejectedReasons.push(
+          `${String(r.empCode || 'NV')}: Cách vị trí hiệu lực "${String(matchedLoc.site_name)}" ${computedDistance}m (vượt bán kính ${allowedRadiusM}m).`,
+        );
+        return;
+      }
+
+      validPayloads.push({
+        log_id: String(r.id || `MOB-${Date.now().toString().slice(-6)}-${i}`),
+        emp_code: String(r.empCode || 'NV006'),
+        site_code: String(matchedLoc.site_code),
+        site_name: String(matchedLoc.site_name),
+        punch_type: String(r.punchType || 'check_in'),
+        check_time: String(r.checkTime || new Date().toISOString()),
+        gps_lat: gpsLat,
+        gps_lng: gpsLng,
+        distance_m: computedDistance,
+        allowed_radius_m: allowedRadiusM,
+        face_match_pct: Number(r.faceMatchPct ?? 95),
+        device_security: String(r.deviceSecurity || 'valid_device'),
+        device_id: String(r.deviceId || 'MobileApp-GPS'),
+        employee_note: String(r.employeeNote || ''),
+        reviewer_note: String(r.reviewerNote || ''),
+        status: String(r.status || 'pending'),
+      });
+    });
+
+    if (records.length > 0 && validPayloads.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            rejectedReasons[0] ||
+            'Không thể ghi nhận chấm công: Không có vị trí nào đang còn hiệu lực phù hợp.',
+          rejectedCount: rejectedReasons.length,
+          rejectedReasons,
+        },
+        { status: 400 },
+      );
+    }
+
+    if (validPayloads.length > 0) {
       await sbFetch('hr_mobile_attendance_logs', {
         method: 'POST',
         headers: { Prefer: 'resolution=ignore-duplicates' },
-        body: JSON.stringify(
-          records.map((r, i) => ({
-            log_id: String(r.id || `MOB-${Date.now().toString().slice(-6)}-${i}`),
-            emp_code: String(r.empCode || 'NV006'),
-            site_code: String(r.siteCode || 'CT-THU-DUC'),
-            site_name: String(r.siteName || 'Biệt thự Thảo Điền - Thủ Đức'),
-            punch_type: String(r.punchType || 'check_in'),
-            check_time: String(r.checkTime || new Date().toISOString()),
-            gps_lat: Number(r.gpsLat ?? 10.80312),
-            gps_lng: Number(r.gpsLng ?? 106.73345),
-            distance_m: Number(r.distanceM ?? 25),
-            allowed_radius_m: Number(r.allowedRadiusM ?? 150),
-            face_match_pct: Number(r.faceMatchPct ?? 95),
-            device_security: String(r.deviceSecurity || 'valid_device'),
-            device_id: String(r.deviceId || 'MobileApp-GPS'),
-            employee_note: String(r.employeeNote || ''),
-            reviewer_note: String(r.reviewerNote || ''),
-            status: String(r.status || 'pending'),
-          })),
-        ),
+        body: JSON.stringify(validPayloads),
       });
     }
-    await sbAudit(actor.name, 'MOBILE_LOG_SYNC', 'HR_MOBILE_LOG', 'APP-GPS-01', `Nhận ${records.length} bản ghi từ Mobile App`);
-    return NextResponse.json({ ok: true, synced: records.length });
+    await sbAudit(
+      actor.name,
+      'MOBILE_LOG_SYNC',
+      'HR_MOBILE_LOG',
+      'APP-GPS-01',
+      `Nhận ${validPayloads.length}/${records.length} bản ghi hợp lệ từ Mobile App (Từ chối: ${rejectedReasons.length})`,
+    );
+    return NextResponse.json({
+      ok: true,
+      synced: validPayloads.length,
+      rejectedCount: rejectedReasons.length,
+      rejectedReasons,
+    });
   }
 
   if (action === 'APPROVE_MOBILE_LOG') {

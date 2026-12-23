@@ -1,20 +1,28 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   AlertTriangle,
+  ArrowLeft,
   Ban,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
+  Edit3,
+  ExternalLink,
   FileSpreadsheet,
   MapPin,
+  Plus,
+  Power,
   RefreshCw,
   RotateCcw,
   Search,
   Send,
   ShieldAlert,
   Smartphone,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -24,10 +32,32 @@ import {
   aggregateMobileDailySummary,
   MOBILE_STATUS_META,
   MobileAttendanceApiService,
+  type MobileAttendanceLocationRecord,
   type MobileAttendanceLogRecord,
   type MobileDailySummaryRow,
   SECURITY_META,
 } from '@/lib/mobileAttendanceApiService';
+
+const LocationMapPicker = dynamic(() => import('./LocationMapPicker'), {
+  ssr: false,
+  loading: () => (
+    <div
+      style={{
+        height: 240,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: '#F1F5F9',
+        borderRadius: 9,
+        border: '1px solid #E2E8F0',
+        fontSize: 12,
+        color: '#64748B',
+      }}
+    >
+      Đang tải bản đồ...
+    </div>
+  ),
+});
 
 interface Props {
   specData: HrSpecData | null;
@@ -59,10 +89,39 @@ export default function MobileAttendanceModule({ specData, onSuiteAction }: Prop
   const [logs, setLogs] = useState<MobileAttendanceLogRecord[]>(() =>
     MobileAttendanceApiService.getMobileLogs(undefined, specData),
   );
+  const [locations, setLocations] = useState<MobileAttendanceLocationRecord[]>(() =>
+    MobileAttendanceApiService.getLocations(specData),
+  );
 
   useEffect(() => {
     setLogs(MobileAttendanceApiService.getMobileLogs(undefined, specData));
+    setLocations(MobileAttendanceApiService.getLocations(specData));
   }, [specData]);
+
+  // Location Config Dropbox
+  const [locationDropboxOpen, setLocationDropboxOpen] = useState(false);
+  const [locationView, setLocationView] = useState<'list' | 'form'>('list');
+  const [editingLocId, setEditingLocId] = useState<string | null>(null);
+  const [locSiteCode, setLocSiteCode] = useState('');
+  const [locSiteName, setLocSiteName] = useState('');
+  const [locAddress, setLocAddress] = useState('');
+  const [locLat, setLocLat] = useState<number>(10.80312);
+  const [locLng, setLocLng] = useState<number>(106.73345);
+  const [locRadiusM, setLocRadiusM] = useState<number>(150);
+  const [locIsActive, setLocIsActive] = useState<boolean>(true);
+  const [locNote, setLocNote] = useState('');
+  const dropboxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!locationDropboxOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropboxRef.current && !dropboxRef.current.contains(e.target as Node)) {
+        setLocationDropboxOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [locationDropboxOpen]);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -93,13 +152,147 @@ export default function MobileAttendanceModule({ specData, onSuiteAction }: Prop
     setTimeout(() => setToast(null), 3200);
   };
 
+  const activeLocationsCount = useMemo(
+    () => locations.filter((l) => l.isActive).length,
+    [locations],
+  );
+
+  const openCreateLocationForm = () => {
+    setEditingLocId(null);
+    setLocSiteCode(`CT-${Date.now().toString().slice(-4)}`);
+    setLocSiteName('');
+    setLocAddress('');
+    setLocLat(10.80312);
+    setLocLng(106.73345);
+    setLocRadiusM(150);
+    setLocIsActive(true);
+    setLocNote('');
+    setLocationView('form');
+  };
+
+  const openEditLocationForm = (loc: MobileAttendanceLocationRecord) => {
+    setEditingLocId(loc.id);
+    setLocSiteCode(loc.siteCode);
+    setLocSiteName(loc.siteName);
+    setLocAddress(loc.address);
+    setLocLat(loc.gpsLat);
+    setLocLng(loc.gpsLng);
+    setLocRadiusM(loc.allowedRadiusM);
+    setLocIsActive(loc.isActive);
+    setLocNote(loc.note);
+    setLocationView('form');
+  };
+
+  const handleSaveLocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!locSiteCode.trim() || !locSiteName.trim()) {
+      showToast('Vui lòng nhập mã vị trí và tên công trình/vị trí', 'error');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (editingLocId) {
+        await MobileAttendanceApiService.updateLocation(
+          editingLocId,
+          {
+            siteCode: locSiteCode.trim().toUpperCase(),
+            siteName: locSiteName.trim(),
+            address: locAddress.trim(),
+            gpsLat: locLat,
+            gpsLng: locLng,
+            allowedRadiusM: locRadiusM,
+            isActive: locIsActive,
+            note: locNote.trim(),
+          },
+          onSuiteAction,
+        );
+        setLocations((prev) =>
+          prev.map((l) =>
+            l.id === editingLocId
+              ? {
+                  ...l,
+                  siteCode: locSiteCode.trim().toUpperCase(),
+                  siteName: locSiteName.trim(),
+                  address: locAddress.trim(),
+                  gpsLat: locLat,
+                  gpsLng: locLng,
+                  allowedRadiusM: locRadiusM,
+                  isActive: locIsActive,
+                  note: locNote.trim(),
+                }
+              : l,
+          ),
+        );
+        showToast(`Đã cập nhật vị trí ${locSiteName.trim()}`);
+      } else {
+        const created = await MobileAttendanceApiService.createLocation(
+          {
+            siteCode: locSiteCode.trim().toUpperCase(),
+            siteName: locSiteName.trim(),
+            address: locAddress.trim(),
+            gpsLat: locLat,
+            gpsLng: locLng,
+            allowedRadiusM: locRadiusM,
+            isActive: locIsActive,
+            note: locNote.trim(),
+          },
+          onSuiteAction,
+        );
+        setLocations((prev) => [created, ...prev]);
+        showToast(`Đã tạo mới vị trí chấm công ${created.siteName}`);
+      }
+      setLocationView('list');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi lưu vị trí chấm công', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleLocation = async (loc: MobileAttendanceLocationRecord) => {
+    const nextActive = !loc.isActive;
+    setSubmitting(true);
+    try {
+      await MobileAttendanceApiService.toggleLocationActive(loc.id, nextActive, onSuiteAction);
+      setLocations((prev) =>
+        prev.map((l) => (l.id === loc.id ? { ...l, isActive: nextActive } : l)),
+      );
+      showToast(
+        nextActive
+          ? `Đã bật hiệu lực vị trí "${loc.siteName}"`
+          : `Đã ngưng hiệu lực vị trí "${loc.siteName}" — chấm công tại đây sẽ không được ghi nhận`,
+        nextActive ? 'success' : 'info',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi cập nhật hiệu lực', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteLocation = async (loc: MobileAttendanceLocationRecord) => {
+    setSubmitting(true);
+    try {
+      await MobileAttendanceApiService.deleteLocation(loc.id, onSuiteAction);
+      setLocations((prev) => prev.filter((l) => l.id !== loc.id));
+      showToast(`Đã xóa vị trí "${loc.siteName}"`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Lỗi xóa vị trí', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const siteOptions = useMemo(() => {
     const map = new Map<string, string>();
+    locations.forEach((loc) => {
+      if (loc.siteCode) map.set(loc.siteCode, loc.siteName || loc.siteCode);
+    });
     logs.forEach((l) => {
       if (l.siteCode) map.set(l.siteCode, l.siteName || l.siteCode);
     });
     return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
-  }, [logs]);
+  }, [logs, locations]);
 
   const dateSiteFilteredLogs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -144,7 +337,11 @@ export default function MobileAttendanceModule({ specData, onSuiteAction }: Prop
   const handleSyncWebhook = async () => {
     setSubmitting(true);
     try {
-      const batch = await MobileAttendanceApiService.syncFromMobileWebhook(specData, onSuiteAction);
+      const batch = await MobileAttendanceApiService.syncFromMobileWebhook(
+        specData,
+        onSuiteAction,
+        locations,
+      );
       setLogs((prev) => [...batch, ...prev]);
       showToast(`Đã nhận ${batch.length} bản ghi mới từ Mobile App (APP-GPS-01)`);
     } catch (err) {
@@ -372,6 +569,544 @@ export default function MobileAttendanceModule({ specData, onSuiteAction }: Prop
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            {/* Cấu hình vị trí Button & Dropbox */}
+            <div ref={dropboxRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setLocationDropboxOpen((prev) => !prev);
+                  if (!locationDropboxOpen) setLocationView('list');
+                }}
+                className="btn btn-secondary btn-sm"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: locationDropboxOpen ? '#EEF2FF' : '#FFFFFF',
+                  borderColor: locationDropboxOpen ? '#6366F1' : '#CBD5E1',
+                  color: locationDropboxOpen ? '#4338CA' : '#1E293B',
+                  fontWeight: 600,
+                }}
+              >
+                <MapPin size={14} color={activeLocationsCount > 0 ? '#4F46E5' : '#DC2626'} />
+                <span>Cấu hình vị trí</span>
+                <span
+                  style={{
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: activeLocationsCount > 0 ? '#DCFCE7' : '#FEE2E2',
+                    color: activeLocationsCount > 0 ? '#15803D' : '#B91C1C',
+                  }}
+                >
+                  {activeLocationsCount}
+                </span>
+                <ChevronDown size={13} />
+              </button>
+
+              {locationDropboxOpen && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 8px)',
+                    right: 0,
+                    width: 'min(580px, 92vw)',
+                    maxHeight: '82vh',
+                    background: '#FFFFFF',
+                    borderRadius: 12,
+                    border: '1px solid #E2E8F0',
+                    boxShadow: '0 20px 45px rgba(15, 23, 42, 0.22)',
+                    zIndex: 850,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Dropbox Header */}
+                  <div
+                    style={{
+                      padding: '12px 16px',
+                      borderBottom: '1px solid #E2E8F0',
+                      background: '#F8FAFC',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}>
+                        {locationView === 'list'
+                          ? 'Danh sách tọa độ chấm công hợp lệ'
+                          : editingLocId
+                            ? 'Cập nhật tọa độ chấm công'
+                            : 'Tạo mới tọa độ chấm công'}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
+                        Chỉ vị trí <strong>Đang còn hiệu lực</strong> mới được ghi nhận vào chấm công
+                        Mobile 3.3
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {locationView === 'list' ? (
+                        <button
+                          type="button"
+                          onClick={openCreateLocationForm}
+                          className="btn btn-primary btn-sm"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: 11.5,
+                            padding: '5px 10px',
+                          }}
+                        >
+                          <Plus size={13} /> Tạo mới tọa độ
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setLocationView('list')}
+                          className="btn btn-secondary btn-sm"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: 11.5,
+                            padding: '5px 10px',
+                          }}
+                        >
+                          <ArrowLeft size={13} /> Danh sách
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setLocationDropboxOpen(false)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          color: '#64748B',
+                          padding: 4,
+                          display: 'flex',
+                        }}
+                        title="Đóng"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Dropbox Body */}
+                  <div style={{ padding: 14, overflowY: 'auto', flex: 1 }}>
+                    {locationView === 'list' ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            fontSize: 11.5,
+                            color: '#475569',
+                            padding: '6px 10px',
+                            borderRadius: 8,
+                            background: activeLocationsCount > 0 ? '#F0FDF4' : '#FEF2F2',
+                            border: `1px solid ${activeLocationsCount > 0 ? '#BBF7D0' : '#FECACA'}`,
+                          }}
+                        >
+                          <span>
+                            Đang hiệu lực:{' '}
+                            <strong style={{ color: activeLocationsCount > 0 ? '#15803D' : '#B91C1C' }}>
+                              {activeLocationsCount}
+                            </strong>{' '}
+                            / {locations.length} vị trí
+                          </span>
+                          {activeLocationsCount === 0 && (
+                            <span style={{ color: '#B91C1C', fontWeight: 600 }}>
+                              Chấm công mới sẽ bị chặn!
+                            </span>
+                          )}
+                        </div>
+
+                        {locations.length === 0 ? (
+                          <div
+                            style={{
+                              textAlign: 'center',
+                              padding: '28px 16px',
+                              color: '#64748B',
+                              fontSize: 12.5,
+                              border: '1px dashed #CBD5E1',
+                              borderRadius: 10,
+                            }}
+                          >
+                            Chưa có tọa độ chấm công nào. Nhấn <strong>+ Tạo mới tọa độ</strong> để
+                            đánh dấu vị trí trên bản đồ.
+                          </div>
+                        ) : (
+                          locations.map((loc) => (
+                            <div
+                              key={loc.id}
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: 10,
+                                border: `1px solid ${loc.isActive ? '#CBD5E1' : '#E2E8F0'}`,
+                                background: loc.isActive ? '#FFFFFF' : '#F8FAFC',
+                                opacity: loc.isActive ? 1 : 0.78,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 8,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'flex-start',
+                                  gap: 8,
+                                }}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        fontSize: 13,
+                                        fontWeight: 700,
+                                        color: '#0F172A',
+                                      }}
+                                    >
+                                      {loc.siteName}
+                                    </span>
+                                    <span
+                                      className="mono"
+                                      style={{
+                                        fontSize: 11,
+                                        padding: '1px 6px',
+                                        borderRadius: 5,
+                                        background: '#EEF2FF',
+                                        color: '#4338CA',
+                                        fontWeight: 600,
+                                      }}
+                                    >
+                                      {loc.siteCode}
+                                    </span>
+                                  </div>
+                                  {loc.address && (
+                                    <div
+                                      style={{
+                                        fontSize: 11.5,
+                                        color: '#475569',
+                                        marginTop: 2,
+                                      }}
+                                    >
+                                      {loc.address}
+                                    </div>
+                                  )}
+                                  <div
+                                    className="mono"
+                                    style={{
+                                      fontSize: 11,
+                                      color: '#64748B',
+                                      marginTop: 4,
+                                      display: 'flex',
+                                      flexWrap: 'wrap',
+                                      gap: 10,
+                                    }}
+                                  >
+                                    <span>
+                                      GPS: {loc.gpsLat.toFixed(6)}, {loc.gpsLng.toFixed(6)}
+                                    </span>
+                                    <span>Bán kính: {loc.allowedRadiusM}m</span>
+                                  </div>
+                                </div>
+
+                                <span
+                                  style={{
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap',
+                                    background: loc.isActive ? '#ECFDF5' : '#F1F5F9',
+                                    color: loc.isActive ? '#047857' : '#64748B',
+                                    border: `1px solid ${loc.isActive ? '#A7F3D0' : '#CBD5E1'}`,
+                                  }}
+                                >
+                                  {loc.isActive ? 'Đang hiệu lực' : 'Ngưng hiệu lực'}
+                                </span>
+                              </div>
+
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  borderTop: '1px solid #F1F5F9',
+                                  paddingTop: 7,
+                                  gap: 6,
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => handleToggleLocation(loc)}
+                                  style={{
+                                    padding: '4px 9px',
+                                    borderRadius: 6,
+                                    border: `1px solid ${loc.isActive ? '#FECACA' : '#A7F3D0'}`,
+                                    background: loc.isActive ? '#FEF2F2' : '#ECFDF5',
+                                    color: loc.isActive ? '#B91C1C' : '#047857',
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                  }}
+                                >
+                                  <Power size={11} />
+                                  {loc.isActive ? 'Ngưng hiệu lực' : 'Kích hoạt lại'}
+                                </button>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <a
+                                    href={`https://www.google.com/maps?q=${loc.gpsLat},${loc.gpsLng}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: 6,
+                                      border: '1px solid #E2E8F0',
+                                      background: '#FFFFFF',
+                                      color: '#2563EB',
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      textDecoration: 'none',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                    }}
+                                  >
+                                    <ExternalLink size={11} /> Maps
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditLocationForm(loc)}
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: 6,
+                                      border: '1px solid #E2E8F0',
+                                      background: '#FFFFFF',
+                                      color: '#334155',
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                    }}
+                                  >
+                                    <Edit3 size={11} /> Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={() => handleDeleteLocation(loc)}
+                                    style={{
+                                      padding: '4px 7px',
+                                      borderRadius: 6,
+                                      border: '1px solid #FEE2E2',
+                                      background: '#FEF2F2',
+                                      color: '#DC2626',
+                                      fontSize: 11,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                    }}
+                                    title="Xóa vị trí"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    ) : (
+                      <form
+                        onSubmit={handleSaveLocation}
+                        style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                      >
+                        {/* Interactive Map View */}
+                        <div>
+                          <label style={labelStyle}>
+                            Đánh dấu vị trí trực tiếp trên bản đồ *
+                          </label>
+                          <LocationMapPicker
+                            lat={locLat}
+                            lng={locLng}
+                            radiusM={locRadiusM}
+                            height={240}
+                            onChange={(nextLat, nextLng, resolvedAddress) => {
+                              setLocLat(nextLat);
+                              setLocLng(nextLng);
+                              if (resolvedAddress && !locAddress.trim()) {
+                                setLocAddress(resolvedAddress);
+                              }
+                            }}
+                          />
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 2fr',
+                            gap: 8,
+                          }}
+                        >
+                          <div>
+                            <label style={labelStyle}>Mã vị trí *</label>
+                            <input
+                              type="text"
+                              required
+                              value={locSiteCode}
+                              onChange={(e) => setLocSiteCode(e.target.value)}
+                              placeholder="VD: CT-THU-DUC"
+                              style={inputStyle}
+                            />
+                          </div>
+                          <div>
+                            <label style={labelStyle}>Tên công trình / vị trí *</label>
+                            <input
+                              type="text"
+                              required
+                              value={locSiteName}
+                              onChange={(e) => setLocSiteName(e.target.value)}
+                              placeholder="VD: Biệt thự Thảo Điền - Thủ Đức"
+                              style={inputStyle}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label style={labelStyle}>Địa chỉ</label>
+                          <input
+                            type="text"
+                            value={locAddress}
+                            onChange={(e) => setLocAddress(e.target.value)}
+                            placeholder="Số nhà, đường, phường/xã, quận/huyện..."
+                            style={inputStyle}
+                          />
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr 1fr',
+                            gap: 8,
+                          }}
+                        >
+                          <div>
+                            <label style={labelStyle}>Vĩ độ (Lat)</label>
+                            <input
+                              type="number"
+                              step="0.000001"
+                              value={locLat}
+                              onChange={(e) => setLocLat(Number(e.target.value) || 0)}
+                              style={inputStyle}
+                            />
+                          </div>
+                          <div>
+                            <label style={labelStyle}>Kinh độ (Lng)</label>
+                            <input
+                              type="number"
+                              step="0.000001"
+                              value={locLng}
+                              onChange={(e) => setLocLng(Number(e.target.value) || 0)}
+                              style={inputStyle}
+                            />
+                          </div>
+                          <div>
+                            <label style={labelStyle}>Bán kính (mét)</label>
+                            <input
+                              type="number"
+                              min={10}
+                              max={5000}
+                              step={10}
+                              value={locRadiusM}
+                              onChange={(e) =>
+                                setLocRadiusM(Math.max(10, Number(e.target.value) || 150))
+                              }
+                              style={inputStyle}
+                            />
+                          </div>
+                        </div>
+
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: '#0F172A',
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            background: locIsActive ? '#ECFDF5' : '#F8FAFC',
+                            border: `1px solid ${locIsActive ? '#A7F3D0' : '#E2E8F0'}`,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={locIsActive}
+                            onChange={(e) => setLocIsActive(e.target.checked)}
+                          />
+                          <span>
+                            Đang còn hiệu lực (cho phép ghi nhận chấm công Mobile 3.3 tại vị trí này)
+                          </span>
+                        </label>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'flex-end',
+                            gap: 8,
+                            paddingTop: 6,
+                            borderTop: '1px solid #E2E8F0',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setLocationView('list')}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={submitting}
+                            className="btn btn-primary btn-sm"
+                          >
+                            {editingLocId ? 'Lưu thay đổi' : 'Lưu tọa độ mới'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div
               style={{
                 display: 'inline-flex',

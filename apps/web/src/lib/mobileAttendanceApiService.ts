@@ -30,6 +30,32 @@ export interface MobileAttendanceLogRecord {
   status: MobileLogStatus;
 }
 
+export interface MobileAttendanceLocationRecord {
+  id: string;
+  siteCode: string;
+  siteName: string;
+  address: string;
+  gpsLat: number;
+  gpsLng: number;
+  allowedRadiusM: number;
+  isActive: boolean;
+  note: string;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 export interface MobileDailySummaryRow {
   key: string; // `${date}::${empCode}`
   date: string;
@@ -303,34 +329,123 @@ export class MobileAttendanceApiService {
     });
   }
 
+  static getLocations(specData?: HrSpecData | null): MobileAttendanceLocationRecord[] {
+    const raw =
+      ((specData as unknown as { mobileAttendanceLocations?: Array<Record<string, unknown>> })
+        ?.mobileAttendanceLocations) ?? [];
+    return raw.map((r) => ({
+      id: String(r.location_id || r.id || ''),
+      siteCode: String(r.site_code || ''),
+      siteName: String(r.site_name || ''),
+      address: String(r.address || ''),
+      gpsLat: Number(r.gps_lat ?? 10.80312),
+      gpsLng: Number(r.gps_lng ?? 106.73345),
+      allowedRadiusM: Number(r.allowed_radius_m ?? 150),
+      isActive: r.is_active !== undefined ? Boolean(r.is_active) : true,
+      note: String(r.note || ''),
+      createdBy: String(r.created_by || ''),
+      createdAt: String(r.created_at || ''),
+      updatedAt: String(r.updated_at || ''),
+    }));
+  }
+
+  static async createLocation(
+    payload: Omit<MobileAttendanceLocationRecord, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'>,
+    onSuiteAction?: SuiteActionFn,
+  ): Promise<MobileAttendanceLocationRecord> {
+    const id = `LOC-${Date.now().toString().slice(-6)}`;
+    const record: MobileAttendanceLocationRecord = {
+      id,
+      ...payload,
+      siteCode: payload.siteCode.trim().toUpperCase(),
+      siteName: payload.siteName.trim(),
+    };
+    if (!USE_MOCK_DATA && onSuiteAction) {
+      await onSuiteAction(
+        { action: 'CREATE_MOBILE_LOCATION', ...record },
+        `Đã thêm vị trí chấm công ${record.siteName} (${record.siteCode})`,
+      );
+    }
+    return record;
+  }
+
+  static async updateLocation(
+    id: string,
+    payload: Partial<Omit<MobileAttendanceLocationRecord, 'id'>>,
+    onSuiteAction?: SuiteActionFn,
+  ): Promise<void> {
+    if (!USE_MOCK_DATA && onSuiteAction) {
+      await onSuiteAction(
+        { action: 'UPDATE_MOBILE_LOCATION', id, ...payload },
+        `Đã cập nhật vị trí chấm công ${payload.siteName || id}`,
+      );
+    }
+  }
+
+  static async toggleLocationActive(
+    id: string,
+    isActive: boolean,
+    onSuiteAction?: SuiteActionFn,
+  ): Promise<void> {
+    if (!USE_MOCK_DATA && onSuiteAction) {
+      await onSuiteAction(
+        { action: 'TOGGLE_MOBILE_LOCATION', id, isActive },
+        isActive ? 'Đã kích hoạt hiệu lực vị trí chấm công' : 'Đã ngưng hiệu lực vị trí chấm công',
+      );
+    }
+  }
+
+  static async deleteLocation(id: string, onSuiteAction?: SuiteActionFn): Promise<void> {
+    if (!USE_MOCK_DATA && onSuiteAction) {
+      await onSuiteAction(
+        { action: 'DELETE_MOBILE_LOCATION', id },
+        `Đã xóa vị trí chấm công ${id}`,
+      );
+    }
+  }
+
   static async syncFromMobileWebhook(
     specData?: HrSpecData | null,
     onSuiteAction?: SuiteActionFn,
+    currentLocations?: MobileAttendanceLocationRecord[],
   ): Promise<MobileAttendanceLogRecord[]> {
+    const locations = currentLocations ?? MobileAttendanceApiService.getLocations(specData);
+    const activeLocations = locations.filter((loc) => loc.isActive);
+    if (activeLocations.length === 0) {
+      throw new Error(
+        'Không thể ghi nhận chấm công: Hiện không có vị trí nào đang còn hiệu lực trong Cấu hình vị trí.',
+      );
+    }
+
+    const targetLoc = activeLocations[0];
     const emps = (specData?.employees as Array<Record<string, unknown>> | undefined) ?? [];
     const emp6 = emps.find((e) => String(e.emp_id) === 'NV006');
     const nowIso = new Date().toISOString();
     const parts = formatDateTimeParts(nowIso);
+    const gpsLat = Number((targetLoc.gpsLat + 0.00004).toFixed(6));
+    const gpsLng = Number((targetLoc.gpsLng - 0.00003).toFixed(6));
+    const distanceM = haversineMeters(gpsLat, gpsLng, targetLoc.gpsLat, targetLoc.gpsLng);
+
     const newBatch: MobileAttendanceLogRecord[] = [
       {
         id: `MOB-${Date.now().toString().slice(-5)}`,
         empCode: 'NV006',
         fullName: String(emp6?.full_name || 'Phạm Quốc Huy'),
         dept: 'Đội Thi Công Công Trình',
-        siteCode: 'CT-THU-DUC',
-        siteName: 'Biệt thự Thảo Điền - Thủ Đức',
+        siteCode: targetLoc.siteCode,
+        siteName: targetLoc.siteName,
         punchType: 'check_in',
         checkTime: nowIso,
         date: parts.date,
         time: parts.time,
-        gpsLat: 10.80315,
-        gpsLng: 106.73342,
-        distanceM: 28,
-        allowedRadiusM: 150,
+        gpsLat,
+        gpsLng,
+        distanceM,
+        allowedRadiusM: targetLoc.allowedRadiusM,
         faceMatchPct: 97,
         deviceSecurity: 'valid_device',
         deviceId: 'iPhone14Pro-HUY',
-        employeeNote: 'Đồng bộ từ Webhook APP-GPS-01',
+        employeeNote: `Đồng bộ từ Webhook APP-GPS-01 (${targetLoc.siteCode})`,
         reviewerNote: '',
         status: 'pending',
       },
