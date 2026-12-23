@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getActorFromRequest } from '@/lib/auth';
+import { requireActor } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 import { loadModuleState, saveModuleState } from '@/lib/moduleStateStore';
@@ -114,7 +114,9 @@ async function loadDirectory(): Promise<{
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const [dbState, directory] = await Promise.all([readWorkflowDb(), loadDirectory()]);
     return NextResponse.json({
@@ -133,8 +135,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
   try {
-    const actor = getActorFromRequest(req);
     const body = (await req.json()) as Record<string, unknown>;
     const action = String(body.action ?? '');
     const dbState = await readWorkflowDb();
