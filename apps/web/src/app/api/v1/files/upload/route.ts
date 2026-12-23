@@ -1,9 +1,14 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireActor } from '@/lib/auth';
 import { isSupabaseEnabled, sbFetch } from '@/lib/supabase';
 import type { UploadedFileMeta } from '@/lib/fileStorageService';
 
 export const runtime = 'nodejs';
+
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15MB
+const MAX_MEM_ATTACHMENTS = 200;
+const BLOCKED_MIME_PREFIXES = ['text/html', 'application/x-msdownload', 'application/x-sh', 'application/javascript', 'text/javascript'];
 
 // In-memory fallback index when Supabase erp_file_attachments table is not yet created
 const memAttachments: UploadedFileMeta[] = [];
@@ -165,6 +170,9 @@ async function persistMetadataToSupabase(meta: UploadedFileMeta): Promise<void> 
 }
 
 export async function GET(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+
   const { searchParams } = new URL(req.url);
   const mod = searchParams.get('module') || '';
   const entityId = searchParams.get('entityId') || '';
@@ -205,11 +213,29 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const formData = await req.formData();
     const file = formData.get('file');
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'Thiếu tệp tải lên' }, { status: 400 });
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: 'Dung lượng tệp vượt quá giới hạn 15MB.' },
+        { status: 400 },
+      );
+    }
+
+    const mime = (file.type || 'application/octet-stream').toLowerCase();
+    if (BLOCKED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix))) {
+      return NextResponse.json(
+        { error: 'Định dạng tệp không được phép tải lên vì lý do bảo mật.' },
+        { status: 400 },
+      );
     }
 
     const mod = String(formData.get('module') || 'general');
@@ -263,6 +289,9 @@ export async function POST(req: NextRequest) {
     };
 
     memAttachments.unshift(meta);
+    if (memAttachments.length > MAX_MEM_ATTACHMENTS) {
+      memAttachments.length = MAX_MEM_ATTACHMENTS;
+    }
     await persistMetadataToSupabase(meta);
 
     return NextResponse.json({ data: meta });
@@ -275,6 +304,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+
   const { searchParams } = new URL(req.url);
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'Thiếu id tệp' }, { status: 400 });

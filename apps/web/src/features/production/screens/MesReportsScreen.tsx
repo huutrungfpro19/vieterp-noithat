@@ -182,7 +182,7 @@ export default function MesReportsScreen({
                   ))}
                 </tbody>
               </table>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Trân trọng, Hệ thống VietERP Nội Thất (ERP-ST).</p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Trân trọng, Hệ thống Next9ERP Nội Thất (ERP-ST).</p>
             </div>
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setEmailPreviewOpen(false)}>Đóng</button>

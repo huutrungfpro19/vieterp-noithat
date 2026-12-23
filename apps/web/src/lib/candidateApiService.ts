@@ -74,7 +74,9 @@ export interface SelfUpdatePayload {
 
 export function generateUpdateToken(candCode?: string): string {
   const clean = (candCode || 'UV').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8);
-  const rand = Math.random().toString(16).slice(2, 6).toUpperCase();
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const rand = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
   return `${clean}-${rand}`;
 }
 

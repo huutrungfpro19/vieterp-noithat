@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { getDb, writeAuditLog } from '@/lib/db';
-import { getActorFromRequest } from '@/lib/auth';
+import { requireActor } from '@/lib/auth';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 
 function todayDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 export async function GET(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+
   const { searchParams } = new URL(req.url);
   const userId = (searchParams.get('userId') ?? '').trim();
   const workDate = todayDate();
@@ -54,7 +62,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const actor = getActorFromRequest(req);
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
+
   const body = await req.json();
   const userId = String(body.userId ?? '').trim();
   const action = body.action === 'CHECK_OUT' ? 'CHECK_OUT' : 'CHECK_IN';

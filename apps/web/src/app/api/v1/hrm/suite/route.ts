@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { assertPermission, getActorFromRequest } from '@/lib/auth';
+import { assertPermission, requireActor } from '@/lib/auth';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 import { syncBiotimeSheet } from '@/lib/biotimeSync';
 
@@ -336,7 +336,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const actor = getActorFromRequest(req);
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
   const body = await req.json();
   const action = String(body.action ?? '');
 

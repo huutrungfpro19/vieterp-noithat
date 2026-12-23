@@ -1,22 +1,71 @@
 import { isSupabaseEnabled, sbFetch } from './supabase';
 
-export async function loadModuleState<T>(moduleKey: string, seedFactory: () => T): Promise<T> {
-  if (!isSupabaseEnabled()) {
-    return seedFactory();
+export class StateConflictError extends Error {
+  constructor(message = 'Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu.') {
+    super(message);
+    this.name = 'StateConflictError';
   }
-  const enc = encodeURIComponent(moduleKey);
-  const res = await sbFetch<{ payload: T }[]>(`app_module_states?module_key=eq.${enc}&select=payload&limit=1`);
-  if (res.data && res.data.length > 0 && res.data[0]?.payload) {
-    return res.data[0].payload;
-  }
-  const initial = seedFactory();
-  await saveModuleState(moduleKey, initial);
-  return initial;
 }
 
-export async function saveModuleState<T>(moduleKey: string, payload: T): Promise<T> {
+export async function loadModuleState<T>(moduleKey: string, seedFactory: () => T): Promise<T> {
+  const { data } = await loadModuleStateWithMeta(moduleKey, seedFactory);
+  return data;
+}
+
+export async function loadModuleStateWithMeta<T>(
+  moduleKey: string,
+  seedFactory: () => T,
+): Promise<{ data: T; updatedAt: string | null }> {
   if (!isSupabaseEnabled()) {
-    return payload;
+    return { data: seedFactory(), updatedAt: null };
+  }
+  const enc = encodeURIComponent(moduleKey);
+  const res = await sbFetch<{ payload: T; updated_at?: string }[]>(
+    `app_module_states?module_key=eq.${enc}&select=payload,updated_at&limit=1`,
+  );
+  if (res.data && res.data.length > 0 && res.data[0]?.payload) {
+    return { data: res.data[0].payload, updatedAt: res.data[0].updated_at ?? null };
+  }
+  const initial = seedFactory();
+  const saved = await saveModuleStateWithMeta(moduleKey, initial);
+  return saved;
+}
+
+export async function saveModuleState<T>(
+  moduleKey: string,
+  payload: T,
+  expectedUpdatedAt?: string | null,
+): Promise<T> {
+  const { data } = await saveModuleStateWithMeta(moduleKey, payload, expectedUpdatedAt);
+  return data;
+}
+
+export async function saveModuleStateWithMeta<T>(
+  moduleKey: string,
+  payload: T,
+  expectedUpdatedAt?: string | null,
+): Promise<{ data: T; updatedAt: string }> {
+  const nextUpdatedAt = new Date().toISOString();
+  if (!isSupabaseEnabled()) {
+    return { data: payload, updatedAt: nextUpdatedAt };
+  }
+  const enc = encodeURIComponent(moduleKey);
+  if (expectedUpdatedAt) {
+    const res = await sbFetch<{ updated_at: string }[]>(
+      `app_module_states?module_key=eq.${enc}&updated_at=eq.${encodeURIComponent(expectedUpdatedAt)}`,
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          payload,
+          updated_at: nextUpdatedAt,
+        }),
+      },
+    );
+    if (!res.data || res.data.length === 0) {
+      throw new StateConflictError();
+    }
+    return { data: payload, updatedAt: res.data[0]?.updated_at ?? nextUpdatedAt };
   }
   await sbFetch('app_module_states?on_conflict=module_key', {
     method: 'POST',
@@ -24,8 +73,8 @@ export async function saveModuleState<T>(moduleKey: string, payload: T): Promise
     body: JSON.stringify({
       module_key: moduleKey,
       payload,
-      updated_at: new Date().toISOString(),
+      updated_at: nextUpdatedAt,
     }),
   });
-  return payload;
+  return { data: payload, updatedAt: nextUpdatedAt };
 }

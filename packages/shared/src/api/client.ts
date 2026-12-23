@@ -38,7 +38,13 @@ export class ErpApiClient {
       cache: 'no-store',
     });
 
-    const data = await res.json();
+    const text = await res.text();
+    let data: { error?: string } | null = null;
+    try {
+      data = text ? (JSON.parse(text) as { error?: string }) : null;
+    } catch {
+      // non-JSON response body
+    }
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }

@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireActor } from '@/lib/auth';
 import { isSupabaseEnabled } from '@/lib/supabase';
 import { syncBiotimeSheet } from '@/lib/biotimeSync';
 
 export const dynamic = 'force-dynamic';
 
-async function handleSync(req: NextRequest) {
+function hasValidCronSecret(req: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const authHeader = req.headers.get('authorization');
+  const cronHeader = req.headers.get('x-cron-secret');
+  return authHeader === `Bearer ${secret}` || cronHeader === secret;
+}
+
+async function handleSync(req: NextRequest, actorName: string) {
   if (!isSupabaseEnabled()) {
     return NextResponse.json({ ok: true, skipped: true, reason: 'Supabase not configured' });
   }
@@ -21,7 +30,7 @@ async function handleSync(req: NextRequest) {
       applyDebounce: body.applyDebounce !== false,
       applyDualKey: body.applyDualKey !== false,
       incremental: body.incremental !== false,
-      actorName: req.method === 'GET' ? 'Biotime Cron/Webhook' : 'Tự động đồng bộ Biotime',
+      actorName,
     });
     return NextResponse.json(result);
   } catch (err) {
@@ -33,9 +42,19 @@ async function handleSync(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  return handleSync(req);
+  if (!hasValidCronSecret(req)) {
+    const auth = requireActor(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    return handleSync(req, auth.actor.name);
+  }
+  return handleSync(req, 'Biotime Cron/Webhook');
 }
 
 export async function POST(req: NextRequest) {
-  return handleSync(req);
+  if (!hasValidCronSecret(req)) {
+    const auth = requireActor(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    return handleSync(req, auth.actor.name);
+  }
+  return handleSync(req, 'Biotime Cron/Webhook');
 }

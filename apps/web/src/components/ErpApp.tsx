@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive,
   Award,
@@ -225,12 +225,17 @@ export default function ErpApp() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [hrSub, setHrSub] = useState<HrSubKey>('03_don_tu');
 
+  const sessionEmail = sessionUser?.email ?? '';
+  const sessionDataScope = sessionUser?.dataScope;
+  const sessionPositionId = sessionUser?.positionId;
+  const sessionRoleCode = sessionUser?.roleCode;
+
   const loadEffectiveRbac = useCallback(async () => {
-    if (!sessionUser) return;
+    if (!sessionEmail) return;
     try {
       const rbac = await AuthRbacApiService.fetchAll();
       const matchedUser = rbac.users.find(
-        (u) => u.email.toLowerCase() === sessionUser.email.toLowerCase(),
+        (u) => u.email.toLowerCase() === sessionEmail.toLowerCase(),
       );
       if (!matchedUser) {
         setHiddenFeatures(new Set());
@@ -242,33 +247,37 @@ export default function ErpApp() {
         QD_XUONG: 'MANAGER',
         BAN_HANG_KTS: 'SALES',
       };
+      const currentRole = sessionRoleCode ?? 'STAFF';
       const normalizedRole =
         matchedUser.data_scope === 'all'
           ? 'ADMIN'
-          : (legacyRoleNormalize[sessionUser.roleCode] ?? sessionUser.roleCode);
+          : (legacyRoleNormalize[currentRole] ?? currentRole);
 
       if (
-        matchedUser.data_scope !== sessionUser.dataScope ||
-        matchedUser.position_id !== sessionUser.positionId ||
-        normalizedRole !== sessionUser.roleCode
+        matchedUser.data_scope !== sessionDataScope ||
+        matchedUser.position_id !== sessionPositionId ||
+        normalizedRole !== sessionRoleCode
       ) {
-        const updatedUser: SessionUser = {
-          ...sessionUser,
-          dataScope: matchedUser.data_scope,
-          positionId: matchedUser.position_id,
-          roleCode: normalizedRole,
-        };
-        setSessionUser(updatedUser);
-        try {
-          if (localStorage.getItem('vieterp_session_user')) {
-            localStorage.setItem('vieterp_session_user', JSON.stringify(updatedUser));
+        setSessionUser((prev) => {
+          if (!prev) return prev;
+          const updatedUser: SessionUser = {
+            ...prev,
+            dataScope: matchedUser.data_scope,
+            positionId: matchedUser.position_id,
+            roleCode: normalizedRole,
+          };
+          try {
+            if (localStorage.getItem('vieterp_session_user')) {
+              localStorage.setItem('vieterp_session_user', JSON.stringify(updatedUser));
+            }
+            if (sessionStorage.getItem('vieterp_session_user')) {
+              sessionStorage.setItem('vieterp_session_user', JSON.stringify(updatedUser));
+            }
+          } catch {
+            // ignore storage errors
           }
-          if (sessionStorage.getItem('vieterp_session_user')) {
-            sessionStorage.setItem('vieterp_session_user', JSON.stringify(updatedUser));
-          }
-        } catch {
-          // ignore storage errors
-        }
+          return updatedUser;
+        });
       }
 
       if (matchedUser.data_scope === 'all') {
@@ -291,7 +300,7 @@ export default function ErpApp() {
     } catch {
       // fallback to visible if RBAC endpoint unavailable
     }
-  }, [sessionUser]);
+  }, [sessionEmail, sessionDataScope, sessionPositionId, sessionRoleCode]);
 
   const selectHrSub = (sub: HrSubKey) => {
     setHrSub(sub);
@@ -476,32 +485,54 @@ export default function ErpApp() {
   });
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [attendance, setAttendance] = useState<AttendanceRecord | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const lastFetchedViewRef = useRef<ViewKey | null>(null);
 
-  const notify = (type: 'success' | 'error', text: string) => {
+  const notify = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text });
-    setTimeout(() => setToast(null), 4000);
-  };
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4000);
+  }, []);
 
-  const apiFetch = useCallback(
-    async <T,>(url: string, init?: RequestInit): Promise<T> => {
-      const res = await fetch(url, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-erp-role': sessionUser?.roleCode ?? 'ADMIN',
-          'x-erp-actor': encodeURIComponent(sessionUser?.fullName ?? 'Hệ thống'),
-          ...(init?.headers ?? {}),
-        },
-        cache: 'no-store',
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json?.error || `Lỗi HTTP ${res.status}`);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
       }
-      return json as T;
-    },
-    [sessionUser],
-  );
+    };
+  }, []);
+
+  const apiFetch = useCallback(async <T,>(url: string, init?: RequestInit): Promise<T> => {
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+      cache: 'no-store',
+    });
+    const text = await res.text();
+    let json: { error?: string } | null = null;
+    try {
+      json = text ? (JSON.parse(text) as { error?: string }) : null;
+    } catch {
+      // non-JSON response body
+    }
+    if (res.status === 401) {
+      localStorage.removeItem('vieterp_session_user');
+      sessionStorage.removeItem('vieterp_session_user');
+      setSessionUser(null);
+    }
+    if (!res.ok) {
+      throw new Error(json?.error || `Lỗi HTTP ${res.status}`);
+    }
+    return json as T;
+  }, []);
 
   const loadAttendance = useCallback(
     async (uid: string) => {
@@ -534,29 +565,37 @@ export default function ErpApp() {
         throw err;
       }
     },
-    [apiFetch, loadHrSuite],
+    [apiFetch, loadHrSuite, notify],
   );
 
+  const sessionUserId = sessionUser?.id ?? '';
+
   useEffect(() => {
-    if (!sessionUser) return;
-    loadAttendance(sessionUser.id).catch(() => {});
+    if (!sessionUserId) {
+      lastFetchedViewRef.current = null;
+      return;
+    }
+    lastFetchedViewRef.current = activeView;
+    loadAttendance(sessionUserId).catch(() => {});
     loadHrSuite().catch(() => {});
     loadEffectiveRbac().catch(() => {});
-  }, [sessionUser, loadAttendance, loadHrSuite, loadEffectiveRbac]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUserId, loadAttendance, loadHrSuite, loadEffectiveRbac]);
 
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!sessionUserId) return;
+    if (lastFetchedViewRef.current === activeView) return;
+    lastFetchedViewRef.current = activeView;
     if (activeView === 'home') {
-      loadAttendance(sessionUser.id).catch((e) => notify('error', e.message));
+      loadAttendance(sessionUserId).catch((e) => notify('error', e.message));
       loadHrSuite().catch(() => {});
-    }
-    if (activeView === 'hrm') {
+    } else if (activeView === 'hrm') {
       loadHrSuite().catch((e) => notify('error', e.message));
     }
-  }, [sessionUser, activeView, loadAttendance, loadHrSuite]);
+  }, [sessionUserId, activeView, loadAttendance, loadHrSuite, notify]);
 
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!sessionUserId) return;
     const onRefresh = () => {
       void loadHrSuite().catch(() => {});
     };
@@ -580,12 +619,18 @@ export default function ErpApp() {
       }
     };
 
+    if (activeView !== 'home' && activeView !== 'hrm') {
+      return () => {
+        window.removeEventListener('hrm:refresh-suite', onRefresh);
+      };
+    }
+
     const timer = window.setInterval(runBgBiotimeCheck, 60_000);
     return () => {
       window.removeEventListener('hrm:refresh-suite', onRefresh);
       window.clearInterval(timer);
     };
-  }, [sessionUser, loadHrSuite]);
+  }, [sessionUserId, activeView, loadHrSuite]);
 
   const handleLogin = async (e: React.FormEvent, overrideEmail?: string) => {
     e.preventDefault();
@@ -597,8 +642,14 @@ export default function ErpApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: emailToUse, password: loginPassword }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error || 'Đăng nhập thất bại.');
+      const text = await res.text();
+      let json: { user?: SessionUser; error?: string } | null = null;
+      try {
+        json = text ? (JSON.parse(text) as { user?: SessionUser; error?: string }) : null;
+      } catch {
+        // non-JSON response
+      }
+      if (!res.ok || !json?.user) throw new Error(json?.error || 'Đăng nhập thất bại.');
       setSessionUser(json.user);
       if (rememberMe) {
         localStorage.setItem('vieterp_session_user', JSON.stringify(json.user));
@@ -686,7 +737,7 @@ export default function ErpApp() {
       {/* DARK TOP NAVBAR */}
       <header className="erp-topbar-dark">
         <div className="topbar-dark-left">
-          <span className="topbar-brand-text">VietERP</span>
+          <span className="topbar-brand-text">Next9ERP</span>
 
           <div className="topbar-nav-stack">
             <div className="home-pill-wrap">
@@ -745,6 +796,7 @@ export default function ErpApp() {
             style={{ background: 'rgba(255,255,255,0.12)', borderColor: 'transparent', color: '#fff' }}
             aria-label="Đăng xuất"
             onClick={() => {
+              void fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => {});
               localStorage.removeItem('vieterp_session_user');
               sessionStorage.removeItem('vieterp_session_user');
               localStorage.removeItem('vieterp_active_view');

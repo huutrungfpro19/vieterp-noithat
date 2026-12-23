@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { hashPassword } from './auth';
 
 const DB_PATH = path.join(process.cwd(), 'erp-data.sqlite');
 
@@ -27,6 +28,7 @@ function createSchema(db: DatabaseSync) {
       role_code TEXT NOT NULL,
       department_id TEXT NOT NULL REFERENCES departments(id),
       phone TEXT NOT NULL,
+      password_hash TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
       last_login_at TEXT,
       created_at TEXT NOT NULL
@@ -188,9 +190,11 @@ function seedIfEmpty(db: DatabaseSync) {
   const middleNames = ['Minh', 'Thu', 'Hoàng', 'Ngọc', 'Đức', 'Quốc', 'Thanh', 'Anh', 'Gia', 'Bảo'];
   const firstNames = ['Quân', 'Hà', 'Nam', 'Lan', 'Thịnh', 'Bảo', 'Huy', 'Trang', 'Linh', 'Tùng', 'Dũng', 'Vy', 'Phúc', 'Nhi'];
 
+  const defaultPasswordHash = hashPassword(process.env.ERP_SEED_PASSWORD || '123456');
+
   const insertUser = db.prepare(
-    `INSERT INTO users (id, email, full_name, role_code, department_id, phone, is_active, last_login_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (id, email, full_name, role_code, department_id, phone, password_hash, is_active, last_login_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertEmp = db.prepare(
     `INSERT INTO employees (id, user_id, employee_code, position, join_date, status)
@@ -273,7 +277,7 @@ function seedIfEmpty(db: DatabaseSync) {
     const lastLogin = isActive ? isoAgo((i % 48) + 1) : null;
     const createdAt = isoAgo(24 * (30 + (i % 60)));
 
-    insertUser.run(uid, email, fullName, roleCode, deptId, phone, isActive, lastLogin, createdAt);
+    insertUser.run(uid, email, fullName, roleCode, deptId, phone, defaultPasswordHash, isActive, lastLogin, createdAt);
     insertEmp.run(
       eid,
       uid,
@@ -388,6 +392,11 @@ export function getDb(): DatabaseSync {
   if (!globalThis.__erpDb) {
     const db = new DatabaseSync(DB_PATH);
     createSchema(db);
+    try {
+      db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+    } catch {
+      // column already exists
+    }
     seedIfEmpty(db);
     globalThis.__erpDb = db;
   }

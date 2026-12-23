@@ -1,17 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, writeAuditLog } from '@/lib/db';
-import { assertPermission, getActorFromRequest } from '@/lib/auth';
+import { requireActor } from '@/lib/auth';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const actor = getActorFromRequest(req);
-  const denied = assertPermission(actor, 'users:manage');
-  if (denied) {
-    return NextResponse.json({ error: denied }, { status: 403 });
-  }
+  const auth = requireActor(req, 'users:manage');
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
 
   const { id } = await context.params;
   const body = await req.json();

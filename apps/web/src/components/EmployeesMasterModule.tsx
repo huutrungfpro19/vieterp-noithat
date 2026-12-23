@@ -1684,7 +1684,7 @@ export default function EmployeesMasterModule({ specData, onSuiteAction, mode = 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {reasons.map((r, idx) => (
                     <div
-                      key={idx}
+                      key={`${r.severity}-${r.label}-${idx}`}
                       style={{
                         fontSize: 11,
                         padding: '4px 7px',

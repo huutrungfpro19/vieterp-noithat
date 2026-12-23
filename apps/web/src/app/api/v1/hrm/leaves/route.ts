@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { getDb, writeAuditLog } from '@/lib/db';
-import { getActorFromRequest } from '@/lib/auth';
+import { requireActor } from '@/lib/auth';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+
   if (isSupabaseEnabled()) {
     const res = await sbFetch<{
       id: string;
@@ -58,30 +61,62 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const actor = getActorFromRequest(req);
-  const body = await req.json();
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Dữ liệu yêu cầu không hợp lệ.' }, { status: 400 });
+  }
+
+  const requestedEmployeeId = String(body.employeeId ?? '').trim();
   const leaveType = String(body.leaveType ?? 'ANNUAL');
-  const startDate = String(body.startDate ?? '');
-  const endDate = String(body.endDate ?? '');
+  const startDate = String(body.startDate ?? '').trim();
+  const endDate = String(body.endDate ?? '').trim();
   const reason = String(body.reason ?? '').trim();
 
   if (!startDate || !endDate || !reason) {
     return NextResponse.json({ error: 'Vui lòng nhập đầy đủ ngày nghỉ và lý do.' }, { status: 400 });
+  }
+  if (startDate > endDate) {
+    return NextResponse.json(
+      { error: 'Ngày bắt đầu nghỉ không được lớn hơn ngày kết thúc.' },
+      { status: 400 },
+    );
   }
 
   const id = randomUUID();
   const now = new Date().toISOString();
 
   if (isSupabaseEnabled()) {
-    const empRes = await sbFetch<{ id: string }[]>('employees?select=id&limit=1');
-    if (empRes.data.length === 0) {
-      return NextResponse.json({ error: 'Chưa có hồ sơ nhân viên.' }, { status: 400 });
+    let targetEmployeeId = requestedEmployeeId;
+    if (targetEmployeeId) {
+      const empCheck = await sbFetch<{ id: string }[]>(
+        `employees?select=id&id=eq.${encodeURIComponent(targetEmployeeId)}&limit=1`,
+      );
+      if (empCheck.data.length === 0) {
+        return NextResponse.json({ error: 'Không tìm thấy hồ sơ nhân viên.' }, { status: 404 });
+      }
+    } else if (actor.userId) {
+      const empRes = await sbFetch<{ id: string }[]>(
+        `employees?select=id&user_id=eq.${encodeURIComponent(actor.userId)}&limit=1`,
+      );
+      if (empRes.data.length === 0) {
+        return NextResponse.json({ error: 'Thiếu thông tin employeeId.' }, { status: 400 });
+      }
+      targetEmployeeId = empRes.data[0].id;
+    } else {
+      return NextResponse.json({ error: 'Thiếu thông tin employeeId.' }, { status: 400 });
     }
+
     await sbFetch('leave_requests', {
       method: 'POST',
       body: JSON.stringify({
         id,
-        employee_id: empRes.data[0].id,
+        employee_id: targetEmployeeId,
         leave_type: leaveType,
         start_date: startDate,
         end_date: endDate,
@@ -95,9 +130,22 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb();
-  const emp = db.prepare('SELECT id FROM employees LIMIT 1').get() as { id: string } | undefined;
+  let emp: { id: string } | undefined;
+  if (requestedEmployeeId) {
+    emp = db.prepare('SELECT id FROM employees WHERE id = ?').get(requestedEmployeeId) as
+      | { id: string }
+      | undefined;
+    if (!emp) {
+      return NextResponse.json({ error: 'Không tìm thấy hồ sơ nhân viên.' }, { status: 404 });
+    }
+  } else if (actor.userId) {
+    emp = db.prepare('SELECT id FROM employees WHERE user_id = ?').get(actor.userId) as
+      | { id: string }
+      | undefined;
+  }
+
   if (!emp) {
-    return NextResponse.json({ error: 'Chưa có hồ sơ nhân viên.' }, { status: 400 });
+    return NextResponse.json({ error: 'Thiếu thông tin employeeId.' }, { status: 400 });
   }
 
   db.prepare(

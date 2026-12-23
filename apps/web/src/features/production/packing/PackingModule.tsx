@@ -871,7 +871,7 @@ export default function PackingModule({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {sim.warnings.map((w, idx) => (
                 <div
-                  key={idx}
+                  key={`${w.level}-${w.message}-${idx}`}
                   style={{
                     padding: '8px 12px',
                     borderRadius: 8,

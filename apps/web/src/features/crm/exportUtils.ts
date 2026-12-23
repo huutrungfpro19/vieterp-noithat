@@ -7,7 +7,10 @@ export interface CsvColumn<T> {
 
 export function exportCsv<T>(filename: string, rows: T[], columns: CsvColumn<T>[]): void {
   const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : String(v);
+    let s = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
     return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [columns.map((c) => esc(c.header)).join(',')];

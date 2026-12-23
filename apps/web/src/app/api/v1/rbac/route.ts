@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getActorFromRequest } from '@/lib/auth';
+import { hasPermission } from '@erp/shared';
+import { hashPassword, requireActor } from '@/lib/auth';
 import { isSupabaseEnabled, sbAudit, sbFetch } from '@/lib/supabase';
 
 const AUTO_SCAN_REGISTRY: {
@@ -122,13 +123,23 @@ const AUTO_SCAN_REGISTRY: {
   },
 ];
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireActor(req);
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
+
   if (!isSupabaseEnabled()) {
     return NextResponse.json({ error: 'Yêu cầu kết nối Supabase.' }, { status: 400 });
   }
 
+  const canReadUsers = hasPermission(actor.role, 'users:read');
+
   const [users, modules, features, permissions, crossRules, employees, positions, departments] = await Promise.all([
-    sbFetch<Record<string, unknown>[]>('app_users?select=*&order=user_id.asc'),
+    canReadUsers
+      ? sbFetch<Record<string, unknown>[]>(
+          'app_users?select=user_id,email,employee_id,position_id,data_scope,cross_departments,status,last_login_at&order=user_id.asc',
+        )
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     sbFetch<Record<string, unknown>[]>('app_modules?select=*&order=sort_order.asc'),
     sbFetch<Record<string, unknown>[]>('app_features?select=*&order=module_key.asc,sort_order.asc'),
     sbFetch<Record<string, unknown>[]>('position_feature_permissions?select=*'),
@@ -151,8 +162,16 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const actor = getActorFromRequest(req);
-  const body = await req.json();
+  const auth = requireActor(req, 'users:manage');
+  if (auth.errorResponse) return auth.errorResponse;
+  const { actor } = auth;
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Dữ liệu yêu cầu không hợp lệ.' }, { status: 400 });
+  }
   const action = String(body.action ?? '');
 
   if (!isSupabaseEnabled()) {
@@ -174,20 +193,24 @@ export async function POST(req: NextRequest) {
         status: String(body.status || 'active'),
       };
       if (body.password && String(body.password).trim()) {
-        patchBody.password = String(body.password).trim();
+        patchBody.password = hashPassword(String(body.password).trim());
       }
       await sbFetch(`app_users?user_id=eq.${encodeURIComponent(userId)}`, {
         method: 'PATCH',
         body: JSON.stringify(patchBody),
       });
     } else {
+      const rawPassword = String(body.password || '').trim();
+      if (!rawPassword) {
+        return NextResponse.json({ error: 'Vui lòng nhập mật khẩu cho tài khoản mới.' }, { status: 400 });
+      }
       await sbFetch('app_users?on_conflict=email', {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates' },
         body: JSON.stringify({
           user_id: userId,
           email,
-          password: String(body.password || '123456'),
+          password: hashPassword(rawPassword),
           employee_id: String(body.employeeId || ''),
           position_id: String(body.positionId || ''),
           data_scope: String(body.dataScope || 'dept'),

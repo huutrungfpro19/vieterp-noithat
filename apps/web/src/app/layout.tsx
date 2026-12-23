@@ -21,7 +21,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'VietERP Nhân Sự — Quản trị Nhân sự & Tiền lương (Desktop • Tablet • Mobile)',
+  title: 'Next9ERP Nhân Sự — Quản trị Nhân sự & Tiền lương (Desktop • Tablet • Mobile)',
   description:
     'Phân hệ Quản trị Nhân sự toàn diện (Tuyển dụng, Hồ sơ NS, Chấm công, Tính lương, Kho VPP) tối ưu cho Desktop, Tablet và Điện thoại.',
 };

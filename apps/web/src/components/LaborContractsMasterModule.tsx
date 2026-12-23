@@ -1003,7 +1003,7 @@ export default function LaborContractsMasterModule({ specData, onSuiteAction }: 
                 {selectedContract.appendixes.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {selectedContract.appendixes.map((pl, idx) => (
-                      <div key={idx} style={{ fontSize: 12.5, padding: '7px 9px', borderRadius: 7, background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#0F172A', fontWeight: 500 }}>
+                      <div key={`${pl}-${idx}`} style={{ fontSize: 12.5, padding: '7px 9px', borderRadius: 7, background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#0F172A', fontWeight: 500 }}>
                         {pl}
                       </div>
                     ))}
