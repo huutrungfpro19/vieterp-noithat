@@ -530,6 +530,9 @@ export default function MobileAttendanceModule({ specData, onSuiteAction }: Prop
           display: 'flex',
           flexDirection: 'column',
           gap: 12,
+          overflow: 'visible',
+          position: 'relative',
+          zIndex: locationDropboxOpen ? 40 : undefined,
         }}
       >
         <div
