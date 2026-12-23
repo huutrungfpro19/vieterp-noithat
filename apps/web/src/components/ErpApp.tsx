@@ -235,10 +235,24 @@ export default function ErpApp() {
     try {
       const rbac = await AuthRbacApiService.fetchAll();
       const matchedUser = rbac.users.find(
-        (u) => u.email.toLowerCase() === sessionEmail.toLowerCase(),
+        (u) =>
+          u.email.toLowerCase() === sessionEmail.toLowerCase() ||
+          (sessionUser?.employeeId && u.employee_id?.toLowerCase() === sessionUser.employeeId.toLowerCase()),
       );
       if (!matchedUser) {
         setHiddenFeatures(new Set());
+        return;
+      }
+
+      if (matchedUser.status === 'locked') {
+        setSessionUser(null);
+        try {
+          localStorage.removeItem('vieterp_session_user');
+          sessionStorage.removeItem('vieterp_session_user');
+        } catch {
+          // ignore storage errors
+        }
+        notify('error', 'Tài khoản của bạn đã bị khóa bởi Quản trị viên.');
         return;
       }
 
@@ -256,6 +270,7 @@ export default function ErpApp() {
       if (
         matchedUser.data_scope !== sessionDataScope ||
         matchedUser.position_id !== sessionPositionId ||
+        matchedUser.employee_id !== sessionUser?.employeeId ||
         normalizedRole !== sessionRoleCode
       ) {
         setSessionUser((prev) => {
@@ -264,6 +279,7 @@ export default function ErpApp() {
             ...prev,
             dataScope: matchedUser.data_scope,
             positionId: matchedUser.position_id,
+            employeeId: matchedUser.employee_id,
             roleCode: normalizedRole,
           };
           try {

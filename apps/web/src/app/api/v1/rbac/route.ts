@@ -181,15 +181,44 @@ export async function POST(req: NextRequest) {
   if (action === 'CREATE_APP_USER' || action === 'UPDATE_APP_USER') {
     const userId = String(body.userId || `USR-${Date.now().toString().slice(-4)}`);
     const email = String(body.email || '').trim().toLowerCase();
+    const employeeId = String(body.employeeId || '').trim();
     if (!email) return NextResponse.json({ error: 'Thiếu email tài khoản.' }, { status: 400 });
+    if (!employeeId) {
+      return NextResponse.json({ error: 'Bắt buộc phải liên kết tài khoản với Mã số nhân viên.' }, { status: 400 });
+    }
+
+    // Verify employee exists in hr_employees
+    const empCheck = await sbFetch<{ emp_id: string; position_id: string; full_name: string }[]>(
+      `hr_employees?select=emp_id,position_id,full_name&emp_id=eq.${encodeURIComponent(employeeId)}&limit=1`,
+    );
+    if (empCheck.data.length === 0) {
+      return NextResponse.json({ error: `Không tìm thấy nhân viên có mã "${employeeId}" trong hồ sơ nhân sự.` }, { status: 404 });
+    }
+
+    // Enforce 1-to-1 link: 1 Mã số nhân viên <-> 1 Tài khoản đăng nhập
+    const dupCheck = await sbFetch<{ user_id: string; email: string }[]>(
+      `app_users?select=user_id,email&employee_id=eq.${encodeURIComponent(employeeId)}`,
+    );
+    const conflictUser = dupCheck.data.find((u) => u.user_id !== userId);
+    if (conflictUser) {
+      return NextResponse.json(
+        { error: `Mã nhân viên ${employeeId} đã được liên kết với tài khoản ${conflictUser.email} (${conflictUser.user_id}).` },
+        { status: 409 },
+      );
+    }
+
+    const resolvedPositionId = String(body.positionId || empCheck.data[0].position_id || '').trim();
+    const dataScope = String(body.dataScope || 'dept');
+    const crossDepartments =
+      dataScope === 'cross' && Array.isArray(body.crossDepartments) ? body.crossDepartments : [];
 
     if (action === 'UPDATE_APP_USER' && body.userId) {
       const patchBody: Record<string, unknown> = {
         email,
-        employee_id: String(body.employeeId || ''),
-        position_id: String(body.positionId || ''),
-        data_scope: String(body.dataScope || 'dept'),
-        cross_departments: Array.isArray(body.crossDepartments) ? body.crossDepartments : [],
+        employee_id: employeeId,
+        position_id: resolvedPositionId,
+        data_scope: dataScope,
+        cross_departments: crossDepartments,
         status: String(body.status || 'active'),
       };
       if (body.password && String(body.password).trim()) {
@@ -211,16 +240,48 @@ export async function POST(req: NextRequest) {
           user_id: userId,
           email,
           password: hashPassword(rawPassword),
-          employee_id: String(body.employeeId || ''),
-          position_id: String(body.positionId || ''),
-          data_scope: String(body.dataScope || 'dept'),
-          cross_departments: Array.isArray(body.crossDepartments) ? body.crossDepartments : [],
+          employee_id: employeeId,
+          position_id: resolvedPositionId,
+          data_scope: dataScope,
+          cross_departments: crossDepartments,
           status: String(body.status || 'active'),
         }),
       });
     }
-    await sbAudit(actor.name, action, 'APP_USER', userId, `${action} tài khoản ${email}`);
+    await sbAudit(actor.name, action, 'APP_USER', userId, `${action} tài khoản ${email} ↔ ${employeeId}`);
     return NextResponse.json({ ok: true, userId });
+  }
+
+  if (action === 'DELETE_APP_USER') {
+    const userId = String(body.userId || '').trim();
+    if (!userId) return NextResponse.json({ error: 'Thiếu mã tài khoản.' }, { status: 400 });
+    if (userId === 'USR-01') {
+      return NextResponse.json({ error: 'Không thể xóa tài khoản quản trị gốc (USR-01).' }, { status: 400 });
+    }
+    await sbFetch(`app_users?user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    await sbAudit(actor.name, 'DELETE_APP_USER', 'APP_USER', userId, `Xóa tài khoản ${userId}`);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'SYNC_USER_POSITIONS') {
+    const [usersRes, empsRes] = await Promise.all([
+      sbFetch<{ user_id: string; employee_id: string; position_id: string }[]>('app_users?select=user_id,employee_id,position_id'),
+      sbFetch<{ emp_id: string; position_id: string }[]>('hr_employees?select=emp_id,position_id'),
+    ]);
+    const empPosMap = new Map(empsRes.data.map((e) => [e.emp_id, e.position_id]));
+    let syncedCount = 0;
+    for (const u of usersRes.data) {
+      const empPos = empPosMap.get(u.employee_id);
+      if (empPos && empPos !== u.position_id) {
+        await sbFetch(`app_users?user_id=eq.${encodeURIComponent(u.user_id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ position_id: empPos }),
+        });
+        syncedCount++;
+      }
+    }
+    await sbAudit(actor.name, 'SYNC_USER_POSITIONS', 'APP_USER', 'ALL', `Đồng bộ vị trí cho ${syncedCount} tài khoản từ Hồ sơ NV`);
+    return NextResponse.json({ ok: true, syncedCount });
   }
 
   if (action === 'TOGGLE_USER_STATUS') {
@@ -306,19 +367,32 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'CREATE_CROSS_RULE') {
+    const employeeId = String(body.employeeId || '').trim();
+    const targetKey = String(body.targetKey || '').trim();
+    const targetDepartments = Array.isArray(body.targetDepartments) ? body.targetDepartments.filter(Boolean) : [];
+    const permissions = Array.isArray(body.permissions) ? body.permissions.filter(Boolean) : [];
+    if (!employeeId) return NextResponse.json({ error: 'Vui lòng chọn nhân viên.' }, { status: 400 });
+    if (!targetKey) return NextResponse.json({ error: 'Vui lòng chọn tính năng áp dụng.' }, { status: 400 });
+    if (targetDepartments.length === 0) {
+      return NextResponse.json({ error: 'Vui lòng chọn ít nhất 1 phòng ban / xưởng cấp chéo.' }, { status: 400 });
+    }
+    if (permissions.length === 0) {
+      return NextResponse.json({ error: 'Vui lòng chọn ít nhất 1 quyền hạn.' }, { status: 400 });
+    }
+
     const ruleId = `CDR-${Date.now().toString().slice(-4)}`;
     await sbFetch('cross_department_rules', {
       method: 'POST',
       body: JSON.stringify({
         rule_id: ruleId,
-        employee_id: String(body.employeeId || 'NV003'),
-        target_key: String(body.targetKey || '08_quan_ly_cham_diem'),
-        target_departments: Array.isArray(body.targetDepartments) ? body.targetDepartments : [],
-        permissions: Array.isArray(body.permissions) ? body.permissions : ['Xem'],
+        employee_id: employeeId,
+        target_key: targetKey,
+        target_departments: targetDepartments,
+        permissions,
         note: String(body.note || ''),
       }),
     });
-    await sbAudit(actor.name, 'CREATE_CROSS_RULE', 'RBAC_CROSS', ruleId, `Tạo quyền liên phòng ban ${ruleId}`);
+    await sbAudit(actor.name, 'CREATE_CROSS_RULE', 'RBAC_CROSS', ruleId, `Tạo quyền liên phòng ban ${ruleId} (${employeeId})`);
     return NextResponse.json({ ok: true, ruleId }, { status: 201 });
   }
 

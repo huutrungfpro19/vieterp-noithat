@@ -111,16 +111,62 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
   }, [loadData]);
 
   const empMap = useMemo(() => {
-    const m = new Map<string, { full_name: string; dept_id: string; position_id: string; email: string }>();
+    const m = new Map<string, { full_name: string; dept_id: string; position_id: string; email: string; status: string }>();
     for (const e of data?.employees ?? []) m.set(e.emp_id, e);
     return m;
   }, [data?.employees]);
+
+  const deptMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const d of data?.departments ?? []) m.set(d.dept_id, d.dept_name);
+    return m;
+  }, [data?.departments]);
 
   const posMap = useMemo(() => {
     const m = new Map<string, { position_name: string; code: string }>();
     for (const p of data?.positions ?? []) m.set(p.position_id, p);
     return m;
   }, [data?.positions]);
+
+  const userByEmpMap = useMemo(() => {
+    const m = new Map<string, AppUserRecord[]>();
+    for (const u of data?.users ?? []) {
+      if (!u.employee_id) continue;
+      const list = m.get(u.employee_id) ?? [];
+      list.push(u);
+      m.set(u.employee_id, list);
+    }
+    return m;
+  }, [data?.users]);
+
+  const diagnostics = useMemo(() => {
+    const users = data?.users ?? [];
+    const employees = data?.employees ?? [];
+    const unlinkedUsers = users.filter((u) => !u.employee_id || !empMap.has(u.employee_id));
+    const duplicateEmpLinks = Array.from(userByEmpMap.entries())
+      .filter(([, list]) => list.length > 1)
+      .map(([empId, list]) => ({ empId, emails: list.map((u) => u.email) }));
+    const positionMismatches = users.filter((u) => {
+      const emp = empMap.get(u.employee_id);
+      return Boolean(emp?.position_id && emp.position_id !== u.position_id);
+    });
+    const missingCrossDepts = users.filter(
+      (u) => u.data_scope === 'cross' && (!u.cross_departments || u.cross_departments.length === 0),
+    );
+    const employeesWithoutAccount = employees.filter(
+      (e) => e.status !== 'TERMINATED' && e.status !== 'RESIGNED' && !userByEmpMap.has(e.emp_id),
+    );
+    const issueCount =
+      unlinkedUsers.length + duplicateEmpLinks.length + positionMismatches.length + missingCrossDepts.length;
+    return {
+      unlinkedUsers,
+      duplicateEmpLinks,
+      positionMismatches,
+      missingCrossDepts,
+      employeesWithoutAccount,
+      issueCount,
+    };
+  }, [data?.users, data?.employees, empMap, userByEmpMap]);
 
   const filteredUsers = useMemo<AppUserRecord[]>(() => {
     const q = search.trim().toLowerCase();
@@ -417,38 +463,112 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
                         style={{ padding: '7px 12px 7px 30px', background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, minWidth: 260 }}
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const firstEmp = data?.employees[0];
-                        setUserForm({
-                          userId: '',
-                          email: firstEmp?.email ?? '',
-                          password: '123456',
-                          employeeId: firstEmp?.emp_id ?? '',
-                          positionId: firstEmp?.position_id ?? '',
-                          dataScope: 'dept',
-                          crossDepartments: [],
-                          status: 'active',
-                        });
-                        setShowUserModal(true);
-                      }}
-                      style={{
-                        background: '#454CF2',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: 8,
-                        padding: '8px 14px',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <UserPlus size={15} /> Tạo &amp; Gắn tài khoản
-                    </button>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {diagnostics.positionMismatches.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            runAction(
+                              { action: 'SYNC_USER_POSITIONS' },
+                              'Đã đồng bộ Vị trí – Chức danh từ Hồ sơ Nhân viên!',
+                            )
+                          }
+                        >
+                          <RefreshCw size={14} /> Đồng bộ vị trí ({diagnostics.positionMismatches.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstAvailableEmp =
+                            diagnostics.employeesWithoutAccount[0] ?? data?.employees[0];
+                          setUserForm({
+                            userId: '',
+                            email: firstAvailableEmp?.email ?? '',
+                            password: '123456',
+                            employeeId: firstAvailableEmp?.emp_id ?? '',
+                            positionId: firstAvailableEmp?.position_id ?? '',
+                            dataScope: 'dept',
+                            crossDepartments: [],
+                            status: 'active',
+                          });
+                          setShowUserModal(true);
+                        }}
+                        style={{
+                          background: '#454CF2',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <UserPlus size={15} /> Tạo &amp; Gắn tài khoản
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Diagnostics Banner: Liên kết Tài khoản <-> Mã số nhân viên & Quy tắc */}
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      border: diagnostics.issueCount > 0 ? '1px solid #fcd34d' : '1px solid #bbf7d0',
+                      background: diagnostics.issueCount > 0 ? '#fffbeb' : '#f0fdf4',
+                      fontSize: 12.5,
+                      color: diagnostics.issueCount > 0 ? '#92400e' : '#166534',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      {diagnostics.issueCount > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <strong>Phát hiện {diagnostics.issueCount} vấn đề liên kết / quy tắc phân quyền:</strong>
+                          {diagnostics.unlinkedUsers.length > 0 && (
+                            <span>• {diagnostics.unlinkedUsers.length} tài khoản chưa gắn Mã số nhân viên hợp lệ ({diagnostics.unlinkedUsers.map((u) => u.email).join(', ')})</span>
+                          )}
+                          {diagnostics.duplicateEmpLinks.length > 0 && (
+                            <span>• Nhân viên bị gắn trùng nhiều tài khoản: {diagnostics.duplicateEmpLinks.map((d) => `${d.empId} (${d.emails.join(', ')})`).join('; ')}</span>
+                          )}
+                          {diagnostics.positionMismatches.length > 0 && (
+                            <span>• {diagnostics.positionMismatches.length} tài khoản có Vị trí RBAC lệch với Hồ sơ nhân sự ({diagnostics.positionMismatches.map((u) => u.employee_id).join(', ')})</span>
+                          )}
+                          {diagnostics.missingCrossDepts.length > 0 && (
+                            <span>• {diagnostics.missingCrossDepts.length} tài khoản có Phạm vi Liên phòng ban nhưng chưa chọn phòng ban chéo</span>
+                          )}
+                        </div>
+                      ) : (
+                        <span>
+                          <strong>✓ Liên kết &amp; Quy tắc hợp lệ:</strong> Tất cả tài khoản đăng nhập (Email hoặc Mã NV) đều đã liên kết 1-1 với Mã số nhân viên (`hr_employees`) và đồng bộ Vị trí.
+                        </span>
+                      )}
+                    </div>
+                    {diagnostics.employeesWithoutAccount.length > 0 && (
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          background: '#EEF2FF',
+                          color: '#3730A3',
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          border: '1px solid #C7D2FE',
+                        }}
+                      >
+                        Còn {diagnostics.employeesWithoutAccount.length} NV chưa có tài khoản đăng nhập
+                      </span>
+                    )}
                   </div>
 
                   <div className="table-wrap">
@@ -456,7 +576,7 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
                       <thead>
                         <tr>
                           <th>Mã TK</th>
-                          <th>Email đăng nhập</th>
+                          <th>Đăng nhập (Email / Mã NV)</th>
                           <th>Nhân viên gắn kết</th>
                           <th>Vị trí – Chức danh</th>
                           <th>Phạm vi dữ liệu</th>
@@ -468,23 +588,58 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
                         {filteredUsers.map((u) => {
                           const emp = empMap.get(u.employee_id);
                           const pos = posMap.get(u.position_id);
+                          const deptName = emp ? deptMap.get(emp.dept_id) ?? emp.dept_id : '';
+                          const isUnlinked = !u.employee_id || !emp;
+                          const isPosMismatch = Boolean(emp?.position_id && emp.position_id !== u.position_id);
+                          const isDupEmp = Boolean(u.employee_id && (userByEmpMap.get(u.employee_id)?.length ?? 0) > 1);
                           return (
                             <tr key={u.user_id}>
                               <td className="mono">{u.user_id}</td>
-                              <td className="mono" style={{ fontWeight: 600 }}>{u.email}</td>
                               <td>
-                                <span style={{ fontWeight: 600 }}>{emp?.full_name ?? u.employee_id}</span>
-                                <span className="mono" style={{ fontSize: 11, color: '#64748B', marginLeft: 6 }}>({u.employee_id})</span>
+                                <div className="mono" style={{ fontWeight: 600 }}>{u.email}</div>
+                                {u.employee_id && (
+                                  <div style={{ fontSize: 11, color: '#64748B' }}>
+                                    Hoặc nhập mã: <span className="mono" style={{ fontWeight: 700, color: '#454CF2' }}>{u.employee_id}</span>
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                {isUnlinked ? (
+                                  <span className="badge badge-danger">Chưa gắn Mã NV hợp lệ ({u.employee_id || 'Trống'})</span>
+                                ) : (
+                                  <>
+                                    <div>
+                                      <span className="mono" style={{ fontWeight: 700, color: '#1B1E6B', background: '#EEF2FF', padding: '1px 6px', borderRadius: 4, marginRight: 6 }}>
+                                        {u.employee_id}
+                                      </span>
+                                      <span style={{ fontWeight: 600 }}>{emp.full_name}</span>
+                                    </div>
+                                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                                      {deptName}
+                                      {isDupEmp && <span style={{ color: '#dc2626', fontWeight: 700, marginLeft: 6 }}>• Trùng liên kết!</span>}
+                                    </div>
+                                  </>
+                                )}
                               </td>
                               <td>
                                 <span className="badge badge-info">{pos?.code ?? u.position_id}</span>{' '}
                                 <span style={{ fontSize: 12.5 }}>{pos?.position_name ?? u.position_id}</span>
+                                {isPosMismatch && (
+                                  <div style={{ fontSize: 11, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
+                                    Lệch hồ sơ NV ({posMap.get(emp!.position_id)?.position_name ?? emp!.position_id})
+                                  </div>
+                                )}
                               </td>
                               <td>
                                 <span className="badge badge-info">{SCOPE_LABELS[u.data_scope] ?? u.data_scope}</span>
                                 {(u.cross_departments || []).length > 0 && (
                                   <div style={{ fontSize: 11, color: '#454CF2', marginTop: 2 }}>
                                     + {(u.cross_departments || []).join(', ')}
+                                  </div>
+                                )}
+                                {u.data_scope === 'cross' && (u.cross_departments || []).length === 0 && (
+                                  <div style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>
+                                    Chưa chọn phòng ban chéo
                                   </div>
                                 )}
                               </td>
@@ -526,6 +681,24 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
                                   >
                                     {u.status === 'active' ? <><Lock size={12} /> Khóa</> : <><Unlock size={12} /> Mở khóa</>}
                                   </button>
+                                  {u.user_id !== 'USR-01' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{ color: '#dc2626' }}
+                                      onClick={() => {
+                                        if (window.confirm(`Xóa tài khoản ${u.email} (${u.user_id})?`)) {
+                                          runAction(
+                                            { action: 'DELETE_APP_USER', userId: u.user_id },
+                                            `Đã xóa tài khoản ${u.email}`,
+                                          );
+                                        }
+                                      }}
+                                      title="Xóa tài khoản"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -794,15 +967,22 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
       {showUserModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <form
-            style={{ width: 460, maxWidth: '95%', background: '#fff', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
+            style={{ width: 520, maxWidth: '95%', maxHeight: '92vh', overflowY: 'auto', background: '#fff', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
             onSubmit={async (e) => {
               e.preventDefault();
               const isEdit = Boolean(userForm.userId);
-              await runAction(
-                { action: isEdit ? 'UPDATE_APP_USER' : 'CREATE_APP_USER', ...userForm },
-                isEdit ? `Đã cập nhật tài khoản ${userForm.email}` : `Đã tạo tài khoản ${userForm.email}`,
-              );
-              setShowUserModal(false);
+              try {
+                await AuthRbacApiService.postAction({
+                  action: isEdit ? 'UPDATE_APP_USER' : 'CREATE_APP_USER',
+                  ...userForm,
+                });
+                await loadData();
+                onPermissionsUpdated?.();
+                notify('success', isEdit ? `Đã cập nhật tài khoản ${userForm.email}` : `Đã tạo tài khoản ${userForm.email}`);
+                setShowUserModal(false);
+              } catch (err) {
+                notify('error', (err as Error).message);
+              }
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -811,66 +991,121 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
               </h3>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowUserModal(false)}><X size={14} /></button>
             </div>
-            <label style={{ fontSize: 12.5, fontWeight: 600 }}>Chọn nhân viên (tự động kế thừa Vị trí – Chức danh)</label>
-            <select
-              value={userForm.employeeId}
-              onChange={(e) => {
-                const emp = empMap.get(e.target.value);
-                setUserForm({
-                  ...userForm,
-                  employeeId: e.target.value,
-                  positionId: emp?.position_id ?? userForm.positionId,
-                  email: emp?.email || userForm.email,
-                });
-              }}
-              style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
-            >
-              {(data?.employees ?? []).map((emp) => (
-                <option key={emp.emp_id} value={emp.emp_id}>
-                  {emp.emp_id} — {emp.full_name}
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              type="email"
-              placeholder="Email công ty"
-              value={userForm.email}
-              onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-              style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
-            />
-            <input
-              type="password"
-              placeholder={userForm.userId ? 'Mật khẩu mới (để trống nếu giữ nguyên)' : 'Mật khẩu (mặc định 123456)'}
-              value={userForm.password}
-              onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-              style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
-            />
-            <div style={{ fontSize: 12.5, color: '#454CF2', fontWeight: 600 }}>
-              Vị trí kế thừa: {posMap.get(userForm.positionId)?.position_name ?? userForm.positionId}
-            </div>
-            <select
-              value={userForm.dataScope}
-              onChange={(e) => setUserForm({ ...userForm, dataScope: e.target.value as 'own' | 'dept' | 'cross' | 'all' })}
-              style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
-            >
-              <option value="own">Cá nhân</option>
-              <option value="dept">Phòng / Xưởng trực thuộc</option>
-              <option value="cross">Phòng / Xưởng + Liên phòng ban</option>
-              <option value="all">Toàn công ty</option>
-            </select>
-            {userForm.dataScope === 'cross' && (
-              <input
-                placeholder="Phòng ban / Xưởng chéo (cách nhau dấu phẩy)"
-                value={userForm.crossDepartments.join(', ')}
-                onChange={(e) =>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                Liên kết Mã số nhân viên * (1 Nhân viên ↔ 1 Tài khoản)
+              </label>
+              <select
+                required
+                value={userForm.employeeId}
+                onChange={(e) => {
+                  const emp = empMap.get(e.target.value);
                   setUserForm({
                     ...userForm,
-                    crossDepartments: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
-                  })
-                }
-                style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
+                    employeeId: e.target.value,
+                    positionId: emp?.position_id ?? userForm.positionId,
+                    email: emp?.email || userForm.email,
+                  });
+                }}
+                style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
+              >
+                <option value="">-- Chọn nhân viên để gắn kết --</option>
+                {(data?.employees ?? []).map((emp) => {
+                  const linkedUsers = userByEmpMap.get(emp.emp_id) ?? [];
+                  const linkedOther = linkedUsers.find((lu) => lu.user_id !== userForm.userId);
+                  const dName = deptMap.get(emp.dept_id) ?? emp.dept_id;
+                  return (
+                    <option key={emp.emp_id} value={emp.emp_id} disabled={Boolean(linkedOther)}>
+                      {emp.emp_id} — {emp.full_name} ({dName}){linkedOther ? ` [Đã gắn: ${linkedOther.email}]` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                Email đăng nhập * (có thể đăng nhập bằng Email hoặc Mã NV)
+              </label>
+              <input
+                required
+                type="email"
+                placeholder="Email công ty"
+                value={userForm.email}
+                onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
               />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                Mật khẩu
+              </label>
+              <input
+                type="password"
+                placeholder={userForm.userId ? 'Mật khẩu mới (để trống nếu giữ nguyên)' : 'Mật khẩu (mặc định 123456)'}
+                value={userForm.password}
+                onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                Vị trí – Chức danh phân quyền (mặc định kế thừa từ Hồ sơ NV)
+              </label>
+              <select
+                value={userForm.positionId}
+                onChange={(e) => setUserForm({ ...userForm, positionId: e.target.value })}
+                style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
+              >
+                {(data?.positions ?? []).map((p) => (
+                  <option key={p.position_id} value={p.position_id}>
+                    {p.code || p.position_id} — {p.position_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                Phạm vi dữ liệu
+              </label>
+              <select
+                value={userForm.dataScope}
+                onChange={(e) => setUserForm({ ...userForm, dataScope: e.target.value as 'own' | 'dept' | 'cross' | 'all' })}
+                style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}
+              >
+                <option value="own">Cá nhân</option>
+                <option value="dept">Phòng / Xưởng trực thuộc</option>
+                <option value="cross">Phòng / Xưởng + Liên phòng ban</option>
+                <option value="all">Toàn công ty</option>
+              </select>
+            </div>
+            {userForm.dataScope === 'cross' && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#1B1E6B', marginBottom: 6 }}>
+                  Chọn Phòng ban / Xưởng được phép truy cập chéo:
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, maxHeight: 140, overflowY: 'auto' }}>
+                  {(data?.departments ?? []).map((d) => {
+                    const checked = userForm.crossDepartments.includes(d.dept_name);
+                    return (
+                      <label key={d.dept_id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setUserForm((prev) => ({
+                              ...prev,
+                              crossDepartments: checked
+                                ? prev.crossDepartments.filter((name) => name !== d.dept_name)
+                                : [...prev.crossDepartments, d.dept_name],
+                            }))
+                          }
+                        />
+                        <span>{d.dept_name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setShowUserModal(false)}>Hủy</button>
@@ -911,28 +1146,92 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
       {showCrossModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <form
-            style={{ width: 440, maxWidth: '95%', background: '#fff', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
+            style={{ width: 520, maxWidth: '95%', maxHeight: '92vh', overflowY: 'auto', background: '#fff', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
             onSubmit={async (e) => {
               e.preventDefault();
-              await runAction({ action: 'CREATE_CROSS_RULE', ...crossForm }, 'Đã thêm quyền liên phòng ban');
-              setShowCrossModal(false);
+              try {
+                await AuthRbacApiService.postAction({ action: 'CREATE_CROSS_RULE', ...crossForm });
+                await loadData();
+                onPermissionsUpdated?.();
+                notify('success', 'Đã thêm quyền liên phòng ban');
+                setShowCrossModal(false);
+              } catch (err) {
+                notify('error', (err as Error).message);
+              }
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#1B1E6B' }}>Thêm Quyền Liên phòng ban</h3>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowCrossModal(false)}><X size={14} /></button>
             </div>
-            <select value={crossForm.employeeId} onChange={(e) => setCrossForm({ ...crossForm, employeeId: e.target.value })} style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}>
-              {(data?.employees ?? []).map((emp) => (
-                <option key={emp.emp_id} value={emp.emp_id}>{emp.emp_id} — {emp.full_name}</option>
-              ))}
-            </select>
-            <select value={crossForm.targetKey} onChange={(e) => setCrossForm({ ...crossForm, targetKey: e.target.value })} style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}>
-              {(data?.features ?? []).map((f) => (
-                <option key={f.feature_key} value={f.feature_key}>{f.feature_name}</option>
-              ))}
-            </select>
-            <input required placeholder="Phòng ban / Xưởng (cách nhau dấu phẩy)" value={crossForm.targetDepartments.join(', ')} onChange={(e) => setCrossForm({ ...crossForm, targetDepartments: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })} style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }} />
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Nhân viên *</label>
+              <select value={crossForm.employeeId} onChange={(e) => setCrossForm({ ...crossForm, employeeId: e.target.value })} style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}>
+                {(data?.employees ?? []).map((emp) => (
+                  <option key={emp.emp_id} value={emp.emp_id}>{emp.emp_id} — {emp.full_name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Tính năng áp dụng *</label>
+              <select value={crossForm.targetKey} onChange={(e) => setCrossForm({ ...crossForm, targetKey: e.target.value })} style={{ width: '100%', padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }}>
+                {(data?.features ?? []).map((f) => (
+                  <option key={f.feature_key} value={f.feature_key}>{f.feature_name}</option>
+                ))}
+              </select>
+            </div>
+            <div style={{ background: '#F8FAFC', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#1B1E6B', marginBottom: 6 }}>
+                Phòng ban / Xưởng được cấp chéo * ({crossForm.targetDepartments.length} đã chọn)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, maxHeight: 130, overflowY: 'auto' }}>
+                {(data?.departments ?? []).map((d) => {
+                  const checked = crossForm.targetDepartments.includes(d.dept_name);
+                  return (
+                    <label key={d.dept_id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setCrossForm((prev) => ({
+                            ...prev,
+                            targetDepartments: checked
+                              ? prev.targetDepartments.filter((name) => name !== d.dept_name)
+                              : [...prev.targetDepartments, d.dept_name],
+                          }))
+                        }
+                      />
+                      <span>{d.dept_name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div style={{ background: '#F8FAFC', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#1B1E6B', marginBottom: 6 }}>Quyền hạn được cấp *</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {['Xem', 'Tạo', 'Sửa', 'Duyệt', 'Đánh giá chéo', 'Xuất'].map((perm) => {
+                  const checked = crossForm.permissions.includes(perm);
+                  return (
+                    <label key={perm} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setCrossForm((prev) => ({
+                            ...prev,
+                            permissions: checked
+                              ? prev.permissions.filter((p) => p !== perm)
+                              : [...prev.permissions, perm],
+                          }))
+                        }
+                      />
+                      <span>{perm}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
             <input required placeholder="Ghi chú lý do cấp quyền chéo" value={crossForm.note} onChange={(e) => setCrossForm({ ...crossForm, note: e.target.value })} style={{ padding: 8, background: '#F4F5F9', border: '1px solid #cbd5e1', borderRadius: 8 }} />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setShowCrossModal(false)}>Hủy</button>

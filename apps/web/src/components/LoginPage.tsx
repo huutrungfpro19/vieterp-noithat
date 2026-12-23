@@ -40,8 +40,8 @@ const I18N = {
     brandSub: 'XD Nội thất · ERP-ST',
     title: 'Đăng nhập tài khoản',
     subtitle: 'Vui lòng sử dụng tài khoản nội bộ được cấp bởi phòng Nhân sự / IT.',
-    emailLabel: 'Email công ty',
-    emailPlaceholder: 'nv001@noithat-erp.vn',
+    emailLabel: 'Email công ty hoặc Mã số nhân viên',
+    emailPlaceholder: 'nv001@noithat-erp.vn hoặc NV001',
     passwordLabel: 'Mật khẩu',
     forgotLink: 'Quên mật khẩu?',
     remember: 'Ghi nhớ đăng nhập',
@@ -61,8 +61,8 @@ const I18N = {
     brandSub: 'Interior Construction · ERP-ST',
     title: 'Account Sign In',
     subtitle: 'Please sign in with the internal account issued by HR / IT.',
-    emailLabel: 'Company Email',
-    emailPlaceholder: 'nv001@noithat-erp.vn',
+    emailLabel: 'Company Email or Employee ID',
+    emailPlaceholder: 'nv001@noithat-erp.vn or NV001',
     passwordLabel: 'Password',
     forgotLink: 'Forgot password?',
     remember: 'Remember me',
@@ -358,7 +358,7 @@ export default function LoginPage({
                   </label>
                   <input
                     id="login-email"
-                    type="email"
+                    type="text"
                     className="st-input"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}

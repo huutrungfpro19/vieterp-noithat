@@ -20,11 +20,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Dữ liệu yêu cầu không hợp lệ.' }, { status: 400 });
   }
 
-  const email = String(body.email ?? '').trim().toLowerCase();
+  const identifier = String(body.email ?? '').trim();
+  const email = identifier.toLowerCase();
   const password = String(body.password ?? '');
 
-  if (!email) {
-    return NextResponse.json({ error: 'Vui lòng nhập email tài khoản.' }, { status: 400 });
+  if (!identifier) {
+    return NextResponse.json({ error: 'Vui lòng nhập email hoặc mã số nhân viên.' }, { status: 400 });
   }
   if (!password) {
     return NextResponse.json({ error: 'Vui lòng nhập mật khẩu.' }, { status: 400 });
@@ -33,8 +34,7 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString();
 
   if (isSupabaseEnabled()) {
-    // 1. Check app_users (Quản lý Tài khoản & Phân quyền)
-    const appUserRes = await sbFetch<{
+    type AppUserRow = {
       user_id: string;
       email: string;
       password: string;
@@ -42,7 +42,17 @@ export async function POST(req: NextRequest) {
       position_id: string;
       data_scope: string;
       status: string;
-    }[]>(`app_users?select=user_id,email,password,employee_id,position_id,data_scope,status&email=eq.${encodeURIComponent(email)}&limit=1`);
+    };
+
+    // 1. Check app_users (Quản lý Tài khoản & Phân quyền) by email OR employee_id (Mã số nhân viên)
+    let appUserRes = await sbFetch<AppUserRow[]>(
+      `app_users?select=user_id,email,password,employee_id,position_id,data_scope,status&email=eq.${encodeURIComponent(email)}&limit=1`,
+    );
+    if (appUserRes.data.length === 0) {
+      appUserRes = await sbFetch<AppUserRow[]>(
+        `app_users?select=user_id,email,password,employee_id,position_id,data_scope,status&employee_id=ilike.${encodeURIComponent(identifier)}&limit=1`,
+      );
+    }
 
     if (appUserRes.data.length > 0) {
       const au = appUserRes.data[0];
@@ -53,36 +63,70 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Email hoặc mật khẩu không chính xác.' }, { status: 401 });
       }
 
-      const [empRes, deptRes] = await Promise.all([
+      const [empRes, deptRes, posRes] = await Promise.all([
         au.employee_id
-          ? sbFetch<{ emp_id: string; full_name: string; dept_id: string }[]>(
-              `hr_employees?select=emp_id,full_name,dept_id&emp_id=eq.${encodeURIComponent(au.employee_id)}&limit=1`,
+          ? sbFetch<{ emp_id: string; full_name: string; dept_id: string; position_id: string; status: string }[]>(
+              `hr_employees?select=emp_id,full_name,dept_id,position_id,status&emp_id=eq.${encodeURIComponent(au.employee_id)}&limit=1`,
             )
-          : Promise.resolve({ data: [] as { emp_id: string; full_name: string; dept_id: string }[] }),
+          : Promise.resolve({
+              data: [] as { emp_id: string; full_name: string; dept_id: string; position_id: string; status: string }[],
+            }),
         sbFetch<{ dept_id: string; dept_name: string }[]>('sys_departments?select=dept_id,dept_name'),
+        sbFetch<{ position_id: string; position_name: string; code: string }[]>(
+          'sys_positions?select=position_id,position_name,code',
+        ),
       ]);
 
       const emp = empRes.data[0];
+      if (emp && (emp.status === 'TERMINATED' || emp.status === 'RESIGNED')) {
+        return NextResponse.json(
+          { error: `Nhân viên ${emp.emp_id} đã nghỉ việc, tài khoản không thể đăng nhập.` },
+          { status: 403 },
+        );
+      }
+
+      const effectivePosId = au.position_id || emp?.position_id || '';
+      const posObj = posRes.data.find((p) => p.position_id === effectivePosId);
+      const posCode = (posObj?.code ?? effectivePosId).toUpperCase();
+      const posName = (posObj?.position_name ?? '').toUpperCase();
+
       const deptId = emp?.dept_id ?? 'DEPT_BGD';
       const deptName = deptRes.data.find((d) => d.dept_id === deptId)?.dept_name ?? 'Ban Giám đốc';
       const fullName = emp?.full_name ?? au.email;
 
       const posRoleMap: Record<string, RoleCode> = {
         POS_GD: 'DIRECTOR',
+        CEO: 'DIRECTOR',
         POS_SX_DIR: 'MANAGER',
+        'SX-DIR': 'MANAGER',
         POS_SX_QD: 'MANAGER',
+        'SX-QD': 'MANAGER',
         POS_KTS: 'SALES',
+        'TK-3D': 'SALES',
         POS_TK_SHOP: 'SALES',
+        'TC-CHT': 'MANAGER',
         POS_KT: 'ACCOUNTANT',
+        'KT-HR': 'ACCOUNTANT',
       };
-      const roleCode: RoleCode =
-        au.data_scope === 'all' ? 'ADMIN' : (posRoleMap[au.position_id] ?? 'STAFF');
+
+      let roleCode: RoleCode = 'STAFF';
+      if (au.data_scope === 'all' || posCode === 'CEO' || posCode === 'ADMIN') {
+        roleCode = 'ADMIN';
+      } else if (posRoleMap[effectivePosId]) {
+        roleCode = posRoleMap[effectivePosId];
+      } else if (posRoleMap[posCode]) {
+        roleCode = posRoleMap[posCode];
+      } else if (posName.includes('GIÁM ĐỐC') || posName.includes('TRƯỞNG PHÒNG') || posName.includes('QUẢN ĐỐC')) {
+        roleCode = 'MANAGER';
+      } else if (posName.includes('KẾ TOÁN')) {
+        roleCode = 'ACCOUNTANT';
+      }
 
       await sbFetch(`app_users?user_id=eq.${encodeURIComponent(au.user_id)}`, {
         method: 'PATCH',
         body: JSON.stringify({ last_login_at: now }),
       });
-      await sbAudit(fullName, 'USER_LOGIN', 'AUTH', au.user_id, `Đăng nhập ERP-ST (${au.position_id})`);
+      await sbAudit(fullName, 'USER_LOGIN', 'AUTH', au.user_id, `Đăng nhập ERP-ST (${au.employee_id || au.email} • ${effectivePosId})`);
 
       const token = signSessionToken({ userId: au.user_id, name: fullName, role: roleCode });
       const response = NextResponse.json({
@@ -94,7 +138,7 @@ export async function POST(req: NextRequest) {
           departmentId: deptId,
           departmentName: deptName,
           employeeId: au.employee_id,
-          positionId: au.position_id,
+          positionId: effectivePosId,
           dataScope: au.data_scope,
         },
         token,
