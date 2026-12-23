@@ -365,6 +365,7 @@ export default function ErpApp() {
         'shared_lich_chung',
         'shared_quy_dinh',
         'shared_cong_viec',
+        'shared_cau_hinh_vi_tri',
       ];
 
       const effectiveView =
@@ -1554,6 +1555,7 @@ export default function ErpApp() {
                   { key: 'shared_lich_chung' as SharedSubKey, label: '3. Lịch Công tác & Họp' },
                   { key: 'shared_quy_dinh' as SharedSubKey, label: '4. Quy định & Tài liệu' },
                   { key: 'shared_cong_viec' as SharedSubKey, label: '5. Quản lý công việc' },
+                  { key: 'shared_cau_hinh_vi_tri' as SharedSubKey, label: '6. Cấu hình vị trí chấm công' },
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -1746,6 +1748,7 @@ export default function ErpApp() {
               <SharedModule
                 activeSub={sharedSub}
                 specData={hrSuite}
+                onSuiteAction={handleSuiteAction}
                 currentUserId={sessionUser.employeeId || 'NV001'}
                 currentUserName={sessionUser.fullName}
               />

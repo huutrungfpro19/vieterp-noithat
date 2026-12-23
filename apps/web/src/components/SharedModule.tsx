@@ -3,18 +3,22 @@
 import React, { useMemo, useState } from 'react';
 import { Bell, BookOpen, CalendarDays, Mail, Phone, Search, Users } from 'lucide-react';
 import type { HrSpecData } from '@/components/HrSuiteModule';
+import type { SuiteActionFn } from '@/lib/orgApiService';
 import TaskManagerModule from '@/features/tasks/TaskManagerModule';
+import MobileLocationConfigPanel from '@/components/MobileLocationConfigPanel';
 
 export type SharedSubKey =
   | 'shared_thong_bao'
   | 'shared_danh_ba'
   | 'shared_lich_chung'
   | 'shared_quy_dinh'
-  | 'shared_cong_viec';
+  | 'shared_cong_viec'
+  | 'shared_cau_hinh_vi_tri';
 
 interface Props {
   activeSub: SharedSubKey;
   specData: HrSpecData;
+  onSuiteAction?: SuiteActionFn;
   currentUserId?: string;
   currentUserName?: string;
 }
@@ -43,7 +47,7 @@ const ANNOUNCEMENTS = [
   },
 ];
 
-export default function SharedModule({ activeSub, specData, currentUserId, currentUserName }: Props) {
+export default function SharedModule({ activeSub, specData, onSuiteAction, currentUserId, currentUserName }: Props) {
   const [search, setSearch] = useState('');
 
   const deptName = (id: string) => specData.departments.find((d) => d.dept_id === id)?.dept_name ?? id;
@@ -230,6 +234,11 @@ export default function SharedModule({ activeSub, specData, currentUserId, curre
           currentUserId={currentUserId}
           currentUserName={currentUserName}
         />
+      )}
+
+      {/* 6. CAU HINH VI TRI CHAM CONG */}
+      {activeSub === 'shared_cau_hinh_vi_tri' && (
+        <MobileLocationConfigPanel specData={specData} onSuiteAction={onSuiteAction} />
       )}
     </div>
   );
