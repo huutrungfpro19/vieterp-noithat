@@ -14,6 +14,7 @@ import {
   Database,
   DollarSign,
   FileText,
+  GitBranch,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -29,6 +30,7 @@ import {
 import HrSuiteModule, { type HrSubKey, type HrSpecData } from './HrSuiteModule';
 import LoginPage from './LoginPage';
 import AccountPermissionManagement from './AccountPermissionManagement';
+import ApprovalWorkflowManagement from './ApprovalWorkflowManagement';
 import CrmShell from '@/features/crm/CrmShell';
 import type { CrmSubKey } from '@/features/crm/crm.types';
 import WmsShell from '@/features/wms/WmsShell';
@@ -213,7 +215,7 @@ export default function ErpApp() {
   const [rememberMe, setRememberMe] = useState(true);
 
   const [activeView, setActiveView] = useState<ViewKey>('home');
-  const [generalSub, setGeneralSub] = useState<'accounts_rbac' | 'profile'>('accounts_rbac');
+  const [generalSub, setGeneralSub] = useState<'accounts_rbac' | 'profile' | 'approval_workflows'>('accounts_rbac');
   const [crmSub, setCrmSub] = useState<CrmSubKey>('crm_overview');
   const [wmsSub, setWmsSub] = useState<WmsSubKey>('wms_overview');
   const [prodSub, setProdSub] = useState<MesSubKey>('mes_overview');
@@ -1597,6 +1599,18 @@ export default function ErpApp() {
                     <Settings size={15} /> <NumLabel text="2. Thông tin tài khoản cá nhân" />
                   </span>
                 </button>
+                <button
+                  type="button"
+                  className={`module-subnav-item ${generalSub === 'approval_workflows' ? 'active' : ''}`}
+                  onClick={() => {
+                    setGeneralSub('approval_workflows');
+                    setMobileSidebarOpen(false);
+                  }}
+                >
+                  <span className="module-subnav-left">
+                    <GitBranch size={15} /> <NumLabel text="3. Quy trình duyệt chứng từ" />
+                  </span>
+                </button>
               </>
             )}
           </aside>
@@ -1623,7 +1637,9 @@ export default function ErpApp() {
                           ? 'Sản xuất'
                           : generalSub === 'accounts_rbac'
                             ? 'Cài đặt hệ thống • 1. Tài khoản và phân quyền'
-                            : 'Cài đặt hệ thống • 2. Thông tin tài khoản cá nhân'}
+                            : generalSub === 'approval_workflows'
+                              ? 'Cài đặt hệ thống • 3. Quy trình duyệt chứng từ'
+                              : 'Cài đặt hệ thống • 2. Thông tin tài khoản cá nhân'}
               </span>
             </div>
 
@@ -1669,6 +1685,10 @@ export default function ErpApp() {
 
             {activeView === 'general' && generalSub === 'accounts_rbac' && (
               <AccountPermissionManagement onPermissionsUpdated={loadEffectiveRbac} />
+            )}
+
+            {activeView === 'general' && generalSub === 'approval_workflows' && (
+              <ApprovalWorkflowManagement currentUserName={sessionUser.fullName} />
             )}
 
             {activeView === 'general' && generalSub === 'profile' && (
