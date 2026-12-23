@@ -13,7 +13,7 @@ interface LocationMapPickerProps {
   height?: number;
 }
 
-type MapLayerMode = 'street' | 'satellite';
+type MapLayerMode = 'street' | 'satellite' | 'google';
 
 function parseCoordsOrGoogleMapsUrl(input: string): { lat: number; lng: number } | null {
   const trimmed = input.trim();
@@ -69,13 +69,10 @@ export default function LocationMapPicker({
       zoomControl: true,
     });
 
-    const streetLayer = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        maxZoom: 20,
-      },
-    );
+    const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    });
 
     const satLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -127,7 +124,7 @@ export default function LocationMapPicker({
     // Ensure proper sizing inside popovers/modals
     setTimeout(() => {
       map.invalidateSize();
-    }, 120);
+    }, 150);
 
     return () => {
       map.remove();
@@ -162,11 +159,24 @@ export default function LocationMapPicker({
     if (layerMode === 'satellite') {
       if (map.hasLayer(street)) map.removeLayer(street);
       if (!map.hasLayer(sat)) sat.addTo(map);
-    } else {
+    } else if (layerMode === 'street') {
       if (map.hasLayer(sat)) map.removeLayer(sat);
       if (!map.hasLayer(street)) street.addTo(map);
+      setTimeout(() => map.invalidateSize(), 60);
     }
   }, [layerMode]);
+
+  const handleSearchInputChange = (val: string) => {
+    setSearchQuery(val);
+    setSearchError(null);
+    const directCoords = parseCoordsOrGoogleMapsUrl(val);
+    if (directCoords) {
+      const nextLat = Number(directCoords.lat.toFixed(6));
+      const nextLng = Number(directCoords.lng.toFixed(6));
+      onChange(nextLat, nextLng);
+      mapRef.current?.setView([nextLat, nextLng], 17);
+    }
+  };
 
   const handleSearch = async () => {
     const q = searchQuery.trim();
@@ -246,7 +256,7 @@ export default function LocationMapPicker({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => handleSearchInputChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -327,7 +337,23 @@ export default function LocationMapPicker({
           background: '#E2E8F0',
         }}
       >
-        <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+        <div
+          ref={containerRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            display: layerMode === 'google' ? 'none' : 'block',
+          }}
+        />
+        {layerMode === 'google' && (
+          <iframe
+            title="Google Maps Preview"
+            src={`https://maps.google.com/maps?q=${lat},${lng}&z=17&output=embed&hl=vi`}
+            style={{ width: '100%', height: '100%', border: 'none' }}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+        )}
 
         {/* Map Layer Toggle + Open Google Maps */}
         <div
@@ -337,30 +363,50 @@ export default function LocationMapPicker({
             right: 8,
             zIndex: 500,
             display: 'flex',
-            gap: 6,
+            gap: 4,
           }}
         >
-          <button
-            type="button"
-            onClick={() => setLayerMode((m) => (m === 'street' ? 'satellite' : 'street'))}
+          <div
             style={{
-              padding: '4px 8px',
+              display: 'inline-flex',
+              background: 'rgba(255,255,255,0.95)',
               borderRadius: 6,
               border: '1px solid rgba(15,23,42,0.15)',
-              background: 'rgba(255,255,255,0.95)',
-              color: '#0F172A',
-              fontSize: 11,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
+              padding: 2,
               boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
             }}
           >
-            <Layers size={12} />
-            {layerMode === 'street' ? 'Vệ tinh' : 'Bản đồ'}
-          </button>
+            {(
+              [
+                { id: 'street', label: 'Bản đồ' },
+                { id: 'satellite', label: 'Vệ tinh' },
+                { id: 'google', label: 'Google Maps' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setLayerMode(tab.id)}
+                style={{
+                  padding: '3px 7px',
+                  borderRadius: 4,
+                  border: 'none',
+                  background: layerMode === tab.id ? '#4F46E5' : 'transparent',
+                  color: layerMode === tab.id ? '#FFFFFF' : '#1E293B',
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                }}
+              >
+                {tab.id === 'street' && <Layers size={10} />}
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <a
             href={`https://www.google.com/maps?q=${lat},${lng}`}
             target="_blank"
@@ -379,29 +425,31 @@ export default function LocationMapPicker({
               gap: 4,
               boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
             }}
+            title="Mở vị trí này trên Google Maps"
           >
             <ExternalLink size={11} />
-            Google Maps
           </a>
         </div>
 
         {/* Bottom hint */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 8,
-            left: 8,
-            zIndex: 500,
-            padding: '3px 8px',
-            borderRadius: 6,
-            background: 'rgba(15, 23, 42, 0.75)',
-            color: '#FFFFFF',
-            fontSize: 10.5,
-            pointerEvents: 'none',
-          }}
-        >
-          Nhấn lên bản đồ hoặc kéo ghim đỏ để chọn tọa độ • Vòng tròn = {radiusM}m
-        </div>
+        {layerMode !== 'google' && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 8,
+              left: 8,
+              zIndex: 500,
+              padding: '3px 8px',
+              borderRadius: 6,
+              background: 'rgba(15, 23, 42, 0.75)',
+              color: '#FFFFFF',
+              fontSize: 10.5,
+              pointerEvents: 'none',
+            }}
+          >
+            Nhấn lên bản đồ hoặc kéo ghim đỏ để chọn tọa độ • Vòng tròn = {radiusM}m
+          </div>
+        )}
       </div>
     </div>
   );
