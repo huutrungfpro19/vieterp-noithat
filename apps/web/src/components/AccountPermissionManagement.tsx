@@ -86,8 +86,11 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
     setTimeout(() => setToast(null), 2800);
   };
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const payload = await AuthRbacApiService.fetchAll();
       setData(payload);
@@ -102,7 +105,9 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
         setExpandedModules(init);
       }
     } catch (e) {
-      notify('error', (e as Error).message);
+      const msg = (e as Error).message;
+      setLoadError(msg);
+      notify('error', msg);
     } finally {
       setLoading(false);
     }
@@ -471,6 +476,13 @@ export default function AccountPermissionManagement({ onPermissionsUpdated }: Pr
         <div style={{ padding: 20 }}>
           {loading && !data ? (
             <div style={{ textAlign: 'center', padding: 40, color: '#64748B' }}>Đang tải dữ liệu phân quyền...</div>
+          ) : loadError && !data ? (
+            <div style={{ textAlign: 'center', padding: 36, background: '#fef2f2', borderRadius: 12, border: '1px solid #fecaca', color: '#991b1b' }}>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>{loadError}</div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => loadData()}>
+                <RefreshCw size={14} /> Thử tải lại
+              </button>
+            </div>
           ) : (
             <>
               {/* TAB 1: USERS */}

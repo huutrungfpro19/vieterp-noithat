@@ -61,7 +61,13 @@ export interface RbacBootstrapPayload {
 export class AuthRbacApiService {
   static async fetchAll(): Promise<RbacBootstrapPayload> {
     const res = await fetch('/api/v1/rbac', { cache: 'no-store' });
-    if (!res.ok) throw new Error('Không tải được dữ liệu Tài khoản & Phân quyền');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      if (res.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('vieterp:session-expired'));
+      }
+      throw new Error(err.error || 'Không tải được dữ liệu Tài khoản & Phân quyền');
+    }
     return res.json();
   }
 
@@ -73,6 +79,9 @@ export class AuthRbacApiService {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      if (res.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('vieterp:session-expired'));
+      }
       throw new Error(err.error || 'Thao tác phân quyền thất bại');
     }
     return res.json();

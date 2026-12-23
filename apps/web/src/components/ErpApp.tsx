@@ -323,6 +323,21 @@ export default function ErpApp() {
     }
   }, [sessionEmail, sessionDataScope, sessionPositionId, sessionRoleCode]);
 
+  useEffect(() => {
+    const handleExpired = () => {
+      setSessionUser(null);
+      try {
+        localStorage.removeItem('vieterp_session_user');
+        sessionStorage.removeItem('vieterp_session_user');
+      } catch {
+        // ignore storage errors
+      }
+      notify('error', 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    };
+    window.addEventListener('vieterp:session-expired', handleExpired);
+    return () => window.removeEventListener('vieterp:session-expired', handleExpired);
+  }, []);
+
   const selectHrSub = (sub: HrSubKey) => {
     setHrSub(sub);
     setMobileSidebarOpen(false);

@@ -39,6 +39,12 @@ function getSessionSecret(): string {
   if (configured && configured.length >= 16) {
     return configured;
   }
+  const supabaseFallback = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_URL;
+  if (supabaseFallback && supabaseFallback.length >= 16) {
+    return createHmac('sha256', 'next9erp-session-fallback-v1')
+      .update(`${process.env.SUPABASE_URL ?? ''}:${supabaseFallback}`)
+      .digest('hex');
+  }
   if (!globalThis.__erpSessionSecret) {
     globalThis.__erpSessionSecret = randomBytes(32).toString('hex');
   }
