@@ -52,6 +52,59 @@ const MODULE_GROUPS = [
   'Tùy chỉnh',
 ];
 
+const MODULE_DOC_TEMPLATES: Record<string, { key: string; name: string }[]> = {
+  'Nhân sự & Chấm công': [
+    { key: 'LEAVE_REQUEST', name: 'Đơn nghỉ phép' },
+    { key: 'MID_SHIFT_LEAVE', name: 'Đơn nghỉ giữa giờ' },
+    { key: 'OVERTIME_REG', name: 'Đăng ký tăng ca' },
+    { key: 'OVERTIME_APPROVAL', name: 'Phiếu duyệt tăng ca' },
+    { key: 'COMP_LEAVE', name: 'Đơn nghỉ bù' },
+    { key: 'RECRUITMENT_REQUEST', name: 'Đề xuất tuyển dụng' },
+    { key: 'RECRUITMENT_PLAN', name: 'Kế hoạch tuyển dụng' },
+    { key: 'LABOR_CONTRACT', name: 'Hợp đồng lao động' },
+    { key: 'HR_DECISION', name: 'Quyết định nhân sự' },
+    { key: 'TERMINATION_DECISION', name: 'Đơn / Quyết định thôi việc' },
+    { key: 'TRAINING_NEED', name: 'Đề xuất đào tạo' },
+    { key: 'EVAL_ACTION', name: 'Đề xuất sau đánh giá' },
+    { key: 'PROBATION_EVAL', name: 'Phiếu đánh giá thử việc' },
+    { key: 'BUSINESS_TRIP', name: 'Đề nghị đi công tác' },
+  ],
+  'CRM - Bán hàng': [
+    { key: 'CRM_SURVEY', name: 'Phiếu khảo sát hiện trường' },
+    { key: 'CRM_QUOTE', name: 'Báo giá khách hàng' },
+    { key: 'CRM_BOQ', name: 'Bảng dự toán (BOQ)' },
+    { key: 'CRM_CONTRACT', name: 'Hợp đồng bán hàng / Thi công' },
+    { key: 'CRM_WARRANTY', name: 'Phiếu bảo hành / Bảo trì' },
+    { key: 'CRM_ACCEPTANCE', name: 'Biên bản nghiệm thu bàn giao' },
+  ],
+  'Kho & Vật tư': [
+    { key: 'WMS_INBOUND', name: 'Phiếu nhập kho' },
+    { key: 'WMS_OUTBOUND', name: 'Phiếu xuất kho' },
+    { key: 'WMS_BORROW', name: 'Phiếu mượn vật tư / Dụng cụ' },
+    { key: 'WMS_CYCLE_COUNT', name: 'Phiếu kiểm kê kho' },
+    { key: 'WMS_TRANSFER', name: 'Phiếu điều chuyển kho' },
+    { key: 'WMS_RETURN', name: 'Phiếu hoàn trả vật tư' },
+  ],
+  'Sản xuất': [
+    { key: 'PROD_ORDER', name: 'Lệnh sản xuất' },
+    { key: 'PROD_MATERIAL', name: 'Đề xuất cấp vật tư sản xuất' },
+    { key: 'PROD_CNC', name: 'Lệnh cắt CNC' },
+    { key: 'PROD_PACKING', name: 'Phiếu đóng gói & Giao hàng' },
+    { key: 'PROD_QC', name: 'Phiếu kiểm tra chất lượng (QC)' },
+  ],
+  'Tài chính & Hành chính': [
+    { key: 'PAYMENT_REQUEST', name: 'Đề nghị thanh toán / Tạm ứng' },
+    { key: 'PURCHASE_REQUEST', name: 'Đề xuất mua sắm vật tư / VPP' },
+    { key: 'GENERAL_REQUEST', name: 'Tờ trình / Đề xuất chung' },
+    { key: 'EXPENSE_SETTLEMENT', name: 'Phiếu quyết toán công tác phí' },
+    { key: 'ASSET_HANDOVER', name: 'Biên bản bàn giao tài sản / CCDC' },
+  ],
+  'Tùy chỉnh': [
+    { key: 'CUSTOM_PROPOSAL', name: 'Phiếu đề xuất nội bộ' },
+    { key: 'CUSTOM_INCIDENT', name: 'Biên bản xử lý sự cố' },
+  ],
+};
+
 function createEmptyStep(level: number): ApprovalStepConfig {
   return {
     step_id: `STEP-${Date.now().toString().slice(-4)}-${level}`,
@@ -105,13 +158,14 @@ export default function ApprovalWorkflowManagement({ currentUserName }: Props) {
   });
   const [empPickerSearch, setEmpPickerSearch] = useState<Record<number, string>>({});
   const [docSearchInModal, setDocSearchInModal] = useState('');
+  const [docModuleInModal, setDocModuleInModal] = useState<string>('all');
 
   // Custom Document Type Modal
   const [showDocTypeModal, setShowDocTypeModal] = useState(false);
   const [docTypeForm, setDocTypeForm] = useState({
     docTypeName: '',
     docTypeKey: '',
-    moduleGroup: 'Tùy chỉnh',
+    moduleGroup: 'Nhân sự & Chấm công',
     description: '',
   });
 
@@ -503,14 +557,41 @@ export default function ApprovalWorkflowManagement({ currentUserName }: Props) {
 
   const modalDocTypesFiltered = useMemo(() => {
     const q = docSearchInModal.trim().toLowerCase();
-    return (data?.documentTypes ?? []).filter(
-      (d) =>
-        !q ||
+    return (data?.documentTypes ?? []).filter((d) => {
+      if (docModuleInModal !== 'all' && d.module_group !== docModuleInModal) return false;
+      if (!q) return true;
+      return (
         d.doc_type_name.toLowerCase().includes(q) ||
         d.doc_type_key.toLowerCase().includes(q) ||
-        d.module_group.toLowerCase().includes(q),
-    );
-  }, [data?.documentTypes, docSearchInModal]);
+        d.module_group.toLowerCase().includes(q)
+      );
+    });
+  }, [data?.documentTypes, docSearchInModal, docModuleInModal]);
+
+  const moduleSuggestedDocs = useMemo(() => {
+    const group = docTypeForm.moduleGroup;
+    const templates = MODULE_DOC_TEMPLATES[group] ?? [];
+    const existingInGroup = (data?.documentTypes ?? []).filter((d) => d.module_group === group);
+    const merged = new Map<string, { key: string; name: string; exists: boolean; workflowName?: string }>();
+    for (const d of existingInGroup) {
+      merged.set(d.doc_type_key, {
+        key: d.doc_type_key,
+        name: d.doc_type_name,
+        exists: true,
+        workflowName: docToWorkflowMap.get(d.doc_type_key)?.workflow_name,
+      });
+    }
+    for (const t of templates) {
+      if (!merged.has(t.key)) {
+        merged.set(t.key, {
+          key: t.key,
+          name: t.name,
+          exists: false,
+        });
+      }
+    }
+    return Array.from(merged.values());
+  }, [docTypeForm.moduleGroup, data?.documentTypes, docToWorkflowMap]);
 
   return (
     <div
@@ -1494,7 +1575,25 @@ export default function ApprovalWorkflowManagement({ currentUserName }: Props) {
                         Chọn bất kỳ loại chứng từ nào muốn áp dụng quy trình này
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                      <select
+                        value={docModuleInModal}
+                        onChange={(e) => setDocModuleInModal(e.target.value)}
+                        style={{
+                          padding: '5px 8px',
+                          borderRadius: 8,
+                          border: '1px solid #cbd5e1',
+                          fontSize: 12.5,
+                          background: '#F4F5F9',
+                        }}
+                      >
+                        <option value="all">Tất cả phân hệ</option>
+                        {MODULE_GROUPS.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         value={docSearchInModal}
                         onChange={(e) => setDocSearchInModal(e.target.value)}
@@ -1969,7 +2068,7 @@ export default function ApprovalWorkflowManagement({ currentUserName }: Props) {
       {/* MODAL 2: ADD CUSTOM DOCUMENT TYPE */}
       {showDocTypeModal && (
         <div className="modal-backdrop" style={{ zIndex: 1100 }}>
-          <div className="modal-box" style={{ maxWidth: 480, width: '94vw' }}>
+          <div className="modal-box" style={{ maxWidth: 620, width: '95vw' }}>
             <div className="modal-header">
               <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <FilePlus2 size={18} color="#454CF2" /> Thêm loại chứng từ mới
@@ -1986,13 +2085,134 @@ export default function ApprovalWorkflowManagement({ currentUserName }: Props) {
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                    Thuộc phân hệ *
+                  </label>
+                  <select
+                    value={docTypeForm.moduleGroup}
+                    onChange={(e) =>
+                      setDocTypeForm({
+                        ...docTypeForm,
+                        moduleGroup: e.target.value,
+                        docTypeName: '',
+                        docTypeKey: '',
+                      })
+                    }
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid #818cf8',
+                      background: '#EEF2FF',
+                      fontWeight: 700,
+                      color: '#1B1E6B',
+                      fontSize: 13,
+                    }}
+                  >
+                    {MODULE_GROUPS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Danh sách chứng từ của phân hệ đã chọn */}
+                <div
+                  style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E3FB',
+                    borderRadius: 10,
+                    padding: 10,
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#1B1E6B', marginBottom: 6 }}>
+                    Chứng từ thuộc phân hệ &ldquo;{docTypeForm.moduleGroup}&rdquo; (nhấn để chọn nhanh hoặc nhập mới bên dưới):
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                      gap: 6,
+                      maxHeight: 180,
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {moduleSuggestedDocs.map((item) => {
+                      const isSelected =
+                        docTypeForm.docTypeKey === item.key || docTypeForm.docTypeName === item.name;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() =>
+                            setDocTypeForm((prev) => ({
+                              ...prev,
+                              docTypeName: item.name,
+                              docTypeKey: item.key,
+                            }))
+                          }
+                          style={{
+                            textAlign: 'left',
+                            padding: '6px 9px',
+                            borderRadius: 8,
+                            border: isSelected ? '1px solid #454CF2' : '1px solid #e2e8f0',
+                            background: isSelected ? '#EEF2FF' : '#ffffff',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2,
+                          }}
+                        >
+                          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>
+                            {item.name}
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                            <span className="mono" style={{ fontSize: 10.5, color: '#64748B' }}>
+                              {item.key}
+                            </span>
+                            {item.exists ? (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  background: item.workflowName ? '#dcfce7' : '#f1f5f9',
+                                  color: item.workflowName ? '#166534' : '#475569',
+                                }}
+                              >
+                                {item.workflowName ? 'Đã gắn QT' : 'Đã có'}
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  background: '#EEF2FF',
+                                  color: '#454CF2',
+                                }}
+                              >
+                                + Mẫu gợi ý
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
                     Tên loại chứng từ *
                   </label>
                   <input
                     required
                     value={docTypeForm.docTypeName}
                     onChange={(e) => setDocTypeForm({ ...docTypeForm, docTypeName: e.target.value })}
-                    placeholder="VD: Phiếu đề nghị bảo hành, Tờ trình công tác phí..."
+                    placeholder="Chọn ở danh sách trên hoặc nhập tên loại chứng từ mới..."
                     style={{
                       width: '100%',
                       padding: '8px 10px',
@@ -2018,28 +2238,6 @@ export default function ApprovalWorkflowManagement({ currentUserName }: Props) {
                       fontSize: 13,
                     }}
                   />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
-                    Thuộc phân hệ
-                  </label>
-                  <select
-                    value={docTypeForm.moduleGroup}
-                    onChange={(e) => setDocTypeForm({ ...docTypeForm, moduleGroup: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      fontSize: 13,
-                    }}
-                  >
-                    {MODULE_GROUPS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
